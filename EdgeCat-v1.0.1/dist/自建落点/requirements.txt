@@ -1,0 +1,11 @@
+# 落点服务端（tunnel_server.py / ws.py / aesgcm.py）
+#
+# cryptography 是「可选加速依赖」：装得上就用 OpenSSL AES-NI（实测 1800 MB/s），
+# 装不上或导入失败时 aesgcm.py 自动回退纯 Python 实现（约 0.8 MB/s）。
+# 因此它不会导致部署失败，只影响吞吐上限。
+#
+# 版本范围：只用 AESGCM 这一稳定的 AEAD 接口（v2.0+ 起就有），42 是当前验证过的
+# 下限；上限设 <50 避免未来某个大版本改动 API 后无声降级——装到区间外的版本
+# 会直接被 pip 拒绝，而不是等运行时 ImportError 才发现。注意 aesgcm.py 只捕获
+# ImportError（库缺失），装了但损坏的库会显式报错，不会静默退回纯 Python。
+cryptography>=42,<50

@@ -1,0 +1,40 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.pyo
+
+# ---- 构建环境 / 中间产物（体积大、可重建，不要进仓库） ----
+tools/.buildenv/
+tools/.build/
+portable/
+
+# ---- 运行期产物（可能含令牌、账号或上网痕迹） ----
+.run/
+*.log
+*.state
+*.tmp
+*.tmpc
+.ip_cache
+.exit_cache
+stop.flag
+config.json
+config.seed.json
+我的令牌-勿外传.txt
+学习表.txt
+.学习表_ts.json
+私有/
+
+# ---- 系统 / 编辑器 ----
+.DS_Store
+Thumbs.db
+desktop.ini
+*.bak
+*.bak-*
+~$*
+.vscode/
+.idea/
+
+# ---- 本机版本管理流程文件（只留本地，不进仓库） ----
+EdgeCat.spec
+新建下一版.bat
+源码备份说明.txt

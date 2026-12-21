@@ -1,0 +1,32 @@
+# UTF-8
+# PyInstaller --version-file 用的 Windows 版本资源模板。
+# 注意：字符串里的中文需用 unicode 转义或保持 UTF-8；PyInstaller 会据此
+# 生成 VS_VERSION_INFO 资源，填入 exe 的「详细信息」标签页。
+VSVersionInfo(
+  ffi=FixedFileInfo(
+    filevers=(1, 0, 1, 0),
+    prodvers=(1, 0, 1, 0),
+    mask=0x3f,
+    flags=0x0,
+    OS=0x40004,
+    fileType=0x1,
+    subtype=0x0,
+    date=(0, 0)
+  ),
+  kids=[
+    StringFileInfo(
+      [
+        StringTable(
+          '040904B0',
+          [StringStruct('CompanyName', 'EdgeCat'),
+           StringStruct('FileDescription', 'EdgeCat - Self-built encrypted tunnel & local HTTP proxy'),
+           StringStruct('FileVersion', '1.0.1.0'),
+           StringStruct('InternalName', 'EdgeCat'),
+           StringStruct('LegalCopyright', 'EdgeCat v1.0.1'),
+           StringStruct('OriginalFilename', 'EdgeCat.exe'),
+           StringStruct('ProductName', 'EdgeCat'),
+           StringStruct('ProductVersion', '1.0.1.0')])
+      ]),
+    VarFileInfo([VarStruct('Translation', [0x409, 1200])])
+  ]
+)

@@ -1,0 +1,75 @@
+# Worker 部署模板（v1.15.0 透明中继）—— 不是落点用的
+#
+# 目的：把 dist/自建落点/tunnel-worker.js 部署到你的 Cloudflare 账号。
+#       首次使用时按需修改 name 与 LANDING_URL 两处即可。
+#
+# ⚠️ v1.15.0 起 Worker 是**纯透明中继**：不再自己连目标，也没有「落点不可用就自连」
+#    的回退。LANDING_URL 为空或填错 = **全部流量 502**，不会像以前那样自动降级。
+#    改 name / LANDING_URL 两处即可（默认私有部署）；本文件下面已有完整说明。
+#    不要把真实落点主机写进本模板提交/发布（占位符保留即可）。
+#
+# 用法：
+#   cd EdgeCat/dist/自建落点
+#   npx wrangler@4 login
+#   npx wrangler@4 secret put TUNNEL_TOKEN -c wrangler.worker.toml    # 客户端<->Worker
+#   npx wrangler@4 deploy -c wrangler.worker.toml
+#
+# 部署后必须过这道闸门，否则不要把客户端指过来：
+#   curl -s https://<worker>/health
+#   → 必须看到 "ok": true 且 "relay": {"tunnel": true, ...}
+#   若 relay.tunnel 为 false：LANDING_URL 没配或落点不可达，此时所有请求都会 502。
+
+name = "edgecat"
+main = "tunnel-worker.js"
+compatibility_date = "2025-09-01"
+
+[observability]
+enabled = false
+
+# 每 10 分钟打一次落点根路径，避免 Render 免费实例 15 分钟无流量休眠。
+# 免费额度 750 小时/月，24×7 只占 720 小时。
+[triggers]
+crons = ["*/10 * * * *"]
+
+[vars]
+# 经典隧道落点。**路径必须是 /tunnel2**（加密路径）。
+# 写 /tunnel 时 Worker 会自动纠正并打一行 [cfg] 日志，但别依赖这个兼容。
+# 占位符：改成你自己的落点地址（wss://<落点主机>/tunnel2），不要提交真实值。
+LANDING_URL = "REPLACE_WITH_LANDING_URL"
+
+# 单方向待发队列水位（字节）。超过并持续 3s 不回落，或瞬时超过 4 倍，就断开该连接。
+# 24 MiB 是实测反推值，说明见 tunnel-worker.js 顶部注释。
+# 一般不需要改；内存吃紧可下调，代价是大上传更容易被打断。
+RELAY_HW_BYTES = "25165824"
+
+# 公用反代候选（proxyIP）。**只有 URL 带 ?proxy=1 时才会用到**，不影响正常隧道。
+# 留空 = 用内置表（us → sg → jp，顺序见 tunnel-worker.js）；
+# 写 off 表示关闭这条腿；逗号或空格分隔可整表覆盖。
+# 域名格式是 proxyip.<区域码>.cmliussss.net —— 区域码在前。写成
+# sg.proxyip.… 会落到 Cloudflare 泛解析上，拿到 CF 网段地址，Worker 连不上。
+# 换表之前先确认候选是「非 Cloudflare 网段 + 443 端口 + 按 SNI 转发」的服务器。
+# AI 站点（ChatGPT / Claude / Gemini）建议走美国出口：香港出口会被 OpenAI
+# 判成 VPN 直接 403。机器上能直连这些 IP ≠ Worker 能连通，判定要跑
+# /direct?proxy=1&us=1。
+# PROXY_IP = "proxyip.us.cmliussss.net,proxyip.sg.cmliussss.net"
+
+# =1 时 /stats 对外开放（只暴露字节数/队列峰值/断开计数，不含任何目标信息）。平时留空。
+# DEBUG_STATS = "1"
+
+# ============================================================================
+# v1.15.0 已删除的变量（不要再写回去，写了也不生效）
+#   LANDING_HOSTS       旧版「强制走落点的域名白名单」——中继模式下所有流量都走落点
+#   LANDING_ALL         旧版「全部流量走落点」开关——同上，无意义
+#   LANDING_MAX_BYTES   旧版单连接 16MB 闸门——已由 RELAY_HW_BYTES 队列水位替代
+# ============================================================================
+
+# ============================================================================
+# 自定义域名（绕开 workers.dev 的 SNI 阻断）—— 拿到域名并接入 Cloudflare 后启用
+# ============================================================================
+# 前提：域名已是**本账号下**的 Cloudflare 活跃 Zone（免费计划即可）。
+# 关键：pattern 写子域全名，custom_domain = true；zone_name 只写主域。
+#
+# [[routes]]
+# pattern = "tunnel.example.com"
+# custom_domain = true
+# zone_name = "example.com"
