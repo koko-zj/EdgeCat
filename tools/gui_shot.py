@@ -21,7 +21,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-CLIENT = HERE.parent / "EdgeCat-v1.0.1" / "dist" / "client"
+CLIENT = HERE.parent / "EdgeCat-v1.0.2" / "dist" / "client"
 sys.path.insert(0, str(CLIENT))
 
 import ecat_gui  # noqa: E402

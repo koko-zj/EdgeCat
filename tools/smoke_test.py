@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""EdgeCat v1.0.1 发布前冒烟测试（纯标准库，离线可跑）。
+"""EdgeCat v1.0.2 发布前冒烟测试（纯标准库，离线可跑）。
 
 设计目标
 --------
@@ -35,7 +35,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent       # 源码/
-APP = ROOT / "EdgeCat-v1.0.1"
+APP = ROOT / "EdgeCat-v1.0.2"
 RELEASES = ROOT.parent / "发布包"
 WORKER_JS = APP / "dist" / "自建落点" / "tunnel-worker.js"
 
@@ -318,7 +318,7 @@ def verify_zip(zp: Path, portable: bool) -> None:
         leaks = [n for n in names if any(k in n.lower() for k in LEAK_NAMES)]
         check(f"{name}: 无运行残留/配置泄露", not leaks, ", ".join(leaks[:4]))
 
-        root_name = "EdgeCat-Portable-v1.0.1" if portable else "EdgeCat-v1.0.1"
+        root_name = "EdgeCat-Portable-v1.0.2" if portable else "EdgeCat-v1.0.2"
         r = root_name + "/"
         if portable:
             must = [r + m for m in (
@@ -332,12 +332,12 @@ def verify_zip(zp: Path, portable: bool) -> None:
         check(f"{name}: 必需成员齐全", not missing, ", ".join(missing))
 
         # 便携版 exe 必须带版本资源：VS_VERSION_INFO 里的字符串以 UTF-16LE
-        # 存放，直接扫 exe 字节里的 "1.0.1.0"。没有它说明构建忘了加
+        # 存放，直接扫 exe 字节里的 "1.0.2.0"。没有它说明构建忘了加
         # --version-file，Windows「详细信息」里版本号会是空的。
         if portable and r + "EdgeCat.exe" in names:
             exe_bytes = z.read(r + "EdgeCat.exe")
-            has_ver = "1.0.1.0".encode("utf-16le") in exe_bytes
-            check(f"{name}: exe 含版本资源 1.0.1.0", has_ver)
+            has_ver = "1.0.2.0".encode("utf-16le") in exe_bytes
+            check(f"{name}: exe 含版本资源 1.0.2.0", has_ver)
 
         # 真实子域扫描（占位符不算泄露）
         rx = re.compile(r"[a-z0-9][a-z0-9-]*\.(?:workers\.dev|onrender\.com)")
@@ -357,8 +357,8 @@ def test_artifacts() -> None:
     if not RELEASES.is_dir():
         skip("发布包检查", "未找到发布目录（先跑 构建-便携版.bat）")
         return
-    portable_zip = RELEASES / "EdgeCat-Portable-v1.0.1.zip"
-    standard_zip = RELEASES / "EdgeCat-v1.0.1.zip"
+    portable_zip = RELEASES / "EdgeCat-Portable-v1.0.2.zip"
+    standard_zip = RELEASES / "EdgeCat-v1.0.2.zip"
     if not portable_zip.is_file():
         skip("便携版 zip 检查", "未构建")
     else:
@@ -370,11 +370,11 @@ def test_artifacts() -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="EdgeCat v1.0.1 发布前冒烟测试")
+    ap = argparse.ArgumentParser(description="EdgeCat v1.0.2 发布前冒烟测试")
     ap.add_argument("--no-zip", action="store_true", help="跳过发布产物检查")
     args = ap.parse_args()
 
-    print("EdgeCat v1.0.1 冒烟测试  ROOT=" + str(ROOT))
+    print("EdgeCat v1.0.2 冒烟测试  ROOT=" + str(ROOT))
     test_syntax()
     test_residuals()
     test_ports()

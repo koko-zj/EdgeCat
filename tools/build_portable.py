@@ -16,7 +16,7 @@ build_pack.py 打的是「标准版」：只有 .py 与 bat，用户自己装 Py
 
 用法
 ----
-    python tools/build_portable.py --version 1.0.1
+    python tools/build_portable.py --version 1.0.2
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent          # EdgeCat/tools
 PROJ = HERE.parent                              # EdgeCat
-SRC = PROJ / "EdgeCat-v1.0.1"                 # 标准版源目录
+SRC = PROJ / "EdgeCat-v1.0.2"                 # 标准版源目录
 STAGE = PROJ / "portable"                       # 组装舞台
 RUNTIME = STAGE / "runtime"
 EXE = STAGE / "EdgeCat.exe"
@@ -279,7 +279,7 @@ def make_zip(src: Path, version: str, name: str | None = None,
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="组装 EdgeCat 便携版")
-    ap.add_argument("--version", default="1.0.1")
+    ap.add_argument("--version", default="1.0.2")
     ap.add_argument("--seed-file", default="",
                     help="【私有包，发布勿用】指向一份已配置的 config.json（绝对路径），"
                          "它会被打成 config.seed.json 随包分发。产物写入 "

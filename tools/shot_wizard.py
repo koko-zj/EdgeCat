@@ -1,9 +1,11 @@
 """开发用：截取安装向导的指定步骤（含落点展开态）。"""
 import sys
 import time
+from pathlib import Path
 
-sys.path.insert(0, "G:/200_WorkFiles/AI_WorkSpace/workbuddy/VPN_Tool/EdgeCat/EdgeCat-v1.0.0/dist/client")
-sys.path.insert(0, "G:/200_WorkFiles/AI_WorkSpace/workbuddy/VPN_Tool/EdgeCat/tools")
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "EdgeCat-v1.0.2" / "dist" / "client"))
+sys.path.insert(0, str(HERE))
 
 import ecat_gui  # noqa: E402
 import gui_shot  # noqa: E402

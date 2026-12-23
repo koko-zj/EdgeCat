@@ -10,7 +10,7 @@ rem Forward all args except the harness-only "-y" (no-pause) flag.
 set "ARGS=%*"
 if /i "%~1"=="-y" set "ARGS=%~2 %~3 %~4 %~5 %~6 %~7 %~8 %~9"
 echo.
-echo   EdgeCat v1.0.1 smoke test
+echo   EdgeCat v1.0.2 smoke test
 echo.
 "%PY%" -X utf8 -u "%~dp0tools\smoke_test.py" %ARGS%
 if errorlevel 1 (

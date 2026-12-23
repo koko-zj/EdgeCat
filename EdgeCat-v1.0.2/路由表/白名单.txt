@@ -1,0 +1,110 @@
+# ============ EdgeCat 白名单 v1.0.0 ============
+# 优先级最高：白名单 > 学习表 > 默认直连
+# 命中本站的域名不再自动学习。改完 3 秒生效，无需重启。
+#
+# 格式：域名 动作 [优先级]   （一行一条，# 开头是注释）
+#   direct  = 强制直连（国内站，不进隧道）
+#   tunnel  = 强制隧道（内部优先 Worker 自连，CF 站自动落点）
+#   landing = 强制二跳落点（海外 AI 等按出口 IP 判定的站）
+# 优先级 0-1000，越大越优先；多条命中时取最具体 + 优先级最高。
+#
+# 维护建议：把「学习表.txt」里验证稳定的域名搬到对应段落，
+#           然后从学习表里删掉。这样结论固化、不再被 TTL 翻转。
+#
+# ---- direct: 强制直连（国内站，不进隧道）（21 条）----
+acgvideo.com direct 300
+b23.tv direct 300
+baidu.com direct 300
+baidubce.com direct 300
+baiducontent.com direct 300
+baidupcs.com direct 300
+bcebos.com direct 300
+bdimg.com direct 300
+bdstatic.com direct 300
+bdurl.net direct 300
+biliapi.com direct 300
+biliapi.net direct 300
+bilibili.com direct 300
+bilibili.tv direct 300
+biligame.com direct 300
+biliimg.com direct 300
+bilivideo.cn direct 300
+bilivideo.com direct 300
+bstarstatic.com direct 300
+hdslb.com direct 300
+szbdyd.com direct 300
+
+# ---- tunnel: 强制隧道（内部优先 Worker 自连，CF 站自动落点）（11 条）----
+# 注：Google/Gmail 账号族已整体移入 landing，使同一会话的出口 IP 一致
+#     （账号页走落点、静态资源走 CF 出口会被 Google 判定异常）。
+#     此处仅保留大体量视频流与区域搜索域。
+ggpht.com tunnel 200
+google.co.jp tunnel 200
+google.com.hk tunnel 200
+google.com.tw tunnel 200
+googlevideo.com tunnel 200
+gstaticcnapps.com tunnel 200
+youtu.be tunnel 200
+youtube-nocookie.com tunnel 200
+youtube.com tunnel 200
+yt3.ggpht.com tunnel 220
+ytimg.com tunnel 200
+
+# ---- landing: 强制二跳落点（海外 AI 等按出口 IP 判定的站）（52 条）----
+# 注：Google/Gmail 账号族（含注册流程）统一走落点，出口 IP 一致可降低风控。
+#     Google 账号注册与登录涉及：accounts.google.com / mail.google.com /
+#     myaccount.google.com / support.google.com / policies.google.com /
+#     consent.google.com / www.gstatic.com / *.googleusercontent.com / recaptcha。
+#     均被下面的 google.com、gstatic.com、googleusercontent.com、recaptcha.net 覆盖。
+ai.google.dev landing 320
+aiplatform.googleapis.com landing 340
+aistudio.google.com landing 320
+anthropic.com landing 300
+baseten.co landing 300
+cerebras.ai landing 300
+character.ai landing 300
+chat.com landing 300
+chatgpt.com landing 300
+claude.ai landing 300
+claude.com landing 300
+cohere.ai landing 300
+cohere.com landing 300
+copilot.microsoft.com landing 300
+deepinfra.com landing 300
+deepmind.google landing 320
+fireworks.ai landing 300
+g.co landing 320
+gemini.google.com landing 320
+generativelanguage.googleapis.com landing 340
+gmail.com landing 320
+google.com landing 320
+googleapis.com landing 320
+googlemail.com landing 320
+googleusercontent.com landing 320
+grok.com landing 300
+groq.com landing 300
+gstatic.com landing 320
+hyperbolic.xyz landing 300
+lambda.ai landing 300
+lambdalabs.com landing 300
+makersuite.google.com landing 320
+midjourney.com landing 300
+mistral.ai landing 300
+modal.com landing 300
+novita.ai landing 300
+oaistatic.com landing 300
+oaiusercontent.com landing 300
+ollama.com landing 300
+openai.com landing 300
+openrouter.ai landing 300
+perplexity.ai landing 300
+poe.com landing 300
+recaptcha.net landing 320
+replicate.com landing 300
+sambanova.ai landing 300
+sora.com landing 300
+together.ai landing 300
+together.xyz landing 300
+vertexai.googleapis.com landing 340
+withgoogle.com landing 320
+x.ai landing 300

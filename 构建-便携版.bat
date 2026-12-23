@@ -4,7 +4,7 @@ setlocal
 cd /d "%~dp0"
 set "ROOT=%~dp0"
 set "PY=%ROOT%tools\.buildenv\Scripts\python.exe"
-set "STAGE=%ROOT%portable\EdgeCat-Portable-v1.0.1"
+set "STAGE=%ROOT%portable\EdgeCat-Portable-v1.0.2"
 
 if not exist "%PY%" (
     echo.
@@ -29,7 +29,7 @@ pushd "%ROOT%tools\.build"
  --add-data "%ROOT%tools\edgecat_256.png;." ^
  --distpath "%ROOT%tools\.build\dist" ^
  --workpath "%ROOT%tools\.build\work" ^
- "%ROOT%EdgeCat-v1.0.1\dist\client\ecat_gui.py"
+ "%ROOT%EdgeCat-v1.0.2\dist\client\ecat_gui.py"
 if errorlevel 1 goto fail
 popd
 
@@ -41,11 +41,11 @@ xcopy /e /i /y /q "%ROOT%tools\.build\dist\EdgeCat\_internal" "%ROOT%portable\_i
 if errorlevel 1 goto fail
 
 echo [3/5] 组装便携版 + 打包
-"%PY%" -u "%ROOT%tools\build_portable.py" --version 1.0.1
+"%PY%" -u "%ROOT%tools\build_portable.py" --version 1.0.2
 if errorlevel 1 goto fail
 
 echo [4/5] 标准版打包
-"%PY%" -u "%ROOT%tools\build_pack.py" --version 1.0.1
+"%PY%" -u "%ROOT%tools\build_pack.py" --version 1.0.2
 if errorlevel 1 goto fail
 
 echo [5/5] 同步到 ..\便携版（测试用副本）
