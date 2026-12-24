@@ -3,7 +3,7 @@
 """打包 EdgeCat 发行版。
 
 用法：
-    python tools/build_pack.py --version 1.0.2
+    python tools/build_pack.py --version 1.0.3
 
 产物：
     release-packs/EdgeCat-v<版本>.zip
@@ -25,7 +25,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent                     # .../EdgeCat
-SRC = PROJECT / "EdgeCat-v1.0.2"        # 产品目录（名字固定，版本体现在产物名）
+SRC = PROJECT / "EdgeCat-v1.0.3"        # 产品目录（名字固定，版本体现在产物名）
 OUT_DIR = PROJECT.parent / "发布包"
 
 # 按文件名/路径片段排除
@@ -70,7 +70,7 @@ def included(p: Path) -> bool:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--version", default="1.0.2")
+    ap.add_argument("--version", default="1.0.3")
     a = ap.parse_args()
 
     if not SRC.is_dir():
@@ -147,7 +147,7 @@ def main() -> int:
 
     digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
     (OUT_DIR / f"EdgeCat-v{a.version}.sha256").write_text(
-        f"{digest}  EdgeCat-v{a.version}.zip\n", encoding="utf-8")
+        f"{digest}  EdgeCat-v{a.version}.zip\n", encoding="utf-8", newline="\n")
 
     print(f"[OK] {zip_path}")
     print(f"     成员 {len(infos)} 个   原始 {total_raw:,} B   压缩 {zip_path.stat().st_size:,} B")

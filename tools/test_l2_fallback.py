@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CLIENT = ROOT / "EdgeCat-v1.0.2" / "dist" / "client"
+CLIENT = ROOT / "EdgeCat-v1.0.3" / "dist" / "client"
 sys.path.insert(0, str(CLIENT))
 
 PASS = 0
@@ -350,12 +350,12 @@ def test_sources() -> None:
     src = (CLIENT / "tunnel_client.py").read_text(encoding="utf-8")
     check("数据面存在自连零回程降级分支",
           "自连 {why_txt}且零回程" in src)
-    check("降级调用显式落点入口 _open_landing_route",
-          "await _open_landing_route(host, port)" in src)
-    check("降级分支复位 _l2_used 并改写 _LEG_KIND/_LEG_URL",
-          '_l2_used = False\n                    link_cipher = _AUTO_CIPHER\n'
-          '                    _LEG_KIND[host] = "landing"\n'
-          '                    _LEG_URL[host] = _landing_url(host)' in src)
+    check("降级统一走 _open_l3（落点不可用即改公用反代）",
+          "async def _open_l3(" in src and "await _open_l3()" in src
+          and "本次立即改走公用反代" in src)
+    check("兜底入口按实际腿写入 _LEG_KIND/_LEG_URL（landing / proxy）",
+          '_LEG_KIND[host] = "proxy"\n                _LEG_URL[host] = purl' in src
+          and '_LEG_KIND[host] = "landing"\n            _LEG_URL[host] = lurl' in src)
     check("_open_with_failover 支持显式 url",
           "async def _open_with_failover(host: str, port: int, force_new_edge: bool = False,\n"
           "                             url: str | None = None):" in src)
@@ -364,6 +364,10 @@ def test_sources() -> None:
           "                     url: str | None = None):" in src)
     check("普通目标也检查 _l2_penalized",
           "if _l2_penalized(host):\n        return False" in src)
+    check("落点路径握手全失败时边缘判活退回 /direct",
+          'if ACTIVE_IP is None and candidates and "/direct" not in path.split("?")[0]:' in src
+          and "落点路径 {_old_path} 握手失败" in src
+          and "UPSTREAM_PATH = path = _l2_probe" in src)
 
 
 def main() -> int:

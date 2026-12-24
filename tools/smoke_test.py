@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""EdgeCat v1.0.2 发布前冒烟测试（纯标准库，离线可跑）。
+"""EdgeCat 发布前冒烟测试（纯标准库，离线可跑）。
 
 设计目标
 --------
@@ -35,7 +35,15 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent       # 源码/
-APP = ROOT / "EdgeCat-v1.0.2"
+APP = ROOT / "EdgeCat-v1.0.3"
+# 版本只从 VERSION.txt 读一处：升级版本时不必再在测试里到处找 1.0.3。
+try:
+    VERSION = (APP / "dist" / "VERSION.txt").read_text(encoding="utf-8").strip() or "0.0.0"
+except OSError:
+    VERSION = "0.0.0"
+# 软件版本、发布包文件名与解压根目录统一为 1.0.3（PKG_VERSION），
+# exe 版本资源仍断言 VERSION。
+PKG_VERSION = "1.0.3"
 RELEASES = ROOT.parent / "发布包"
 WORKER_JS = APP / "dist" / "自建落点" / "tunnel-worker.js"
 
@@ -199,7 +207,7 @@ def test_residuals() -> None:
     check("tunnel_client 固定 MUX_ENABLED = False", "MUX_ENABLED = False" in t)
     check("tunnel_client 不再读 cfg['mux']", 'cfg.get("mux")' not in t)
 
-    # 三条部署路径的可观测性必须一致为关（docs/06 无遥测承诺）
+    # 三条部署路径的可观测性必须一致为关（docs/10 无遥测承诺）
     setup = APP / "dist" / "client" / "ecat_setup.py"
     toml = APP / "dist" / "自建落点" / "wrangler.worker.toml"
     dw = APP / "dist" / "自建落点" / "deploy_worker.py"
@@ -318,8 +326,9 @@ def verify_zip(zp: Path, portable: bool) -> None:
         leaks = [n for n in names if any(k in n.lower() for k in LEAK_NAMES)]
         check(f"{name}: 无运行残留/配置泄露", not leaks, ", ".join(leaks[:4]))
 
-        root_name = "EdgeCat-Portable-v1.0.2" if portable else "EdgeCat-v1.0.2"
-        r = root_name + "/"
+        # build_portable / build_pack 按 --version 命名压缩包与解压根目录，
+        # 目录名就是压缩包名去掉 .zip（软件版本仍由 VERSION 断言）。
+        r = name[:-4] + "/"
         if portable:
             must = [r + m for m in (
                 "EdgeCat.exe", "runtime/python.exe", "dist/client/config.example.json",
@@ -332,12 +341,12 @@ def verify_zip(zp: Path, portable: bool) -> None:
         check(f"{name}: 必需成员齐全", not missing, ", ".join(missing))
 
         # 便携版 exe 必须带版本资源：VS_VERSION_INFO 里的字符串以 UTF-16LE
-        # 存放，直接扫 exe 字节里的 "1.0.2.0"。没有它说明构建忘了加
+        # 存放，直接扫 exe 字节里的 VERSION。没有它说明构建忘了加
         # --version-file，Windows「详细信息」里版本号会是空的。
         if portable and r + "EdgeCat.exe" in names:
             exe_bytes = z.read(r + "EdgeCat.exe")
-            has_ver = "1.0.2.0".encode("utf-16le") in exe_bytes
-            check(f"{name}: exe 含版本资源 1.0.2.0", has_ver)
+            has_ver = VERSION.encode("utf-16le") in exe_bytes
+            check(f"{name}: exe 含版本资源 {VERSION}", has_ver)
 
         # 真实子域扫描（占位符不算泄露）
         rx = re.compile(r"[a-z0-9][a-z0-9-]*\.(?:workers\.dev|onrender\.com)")
@@ -357,8 +366,8 @@ def test_artifacts() -> None:
     if not RELEASES.is_dir():
         skip("发布包检查", "未找到发布目录（先跑 构建-便携版.bat）")
         return
-    portable_zip = RELEASES / "EdgeCat-Portable-v1.0.2.zip"
-    standard_zip = RELEASES / "EdgeCat-v1.0.2.zip"
+    portable_zip = RELEASES / f"EdgeCat-Portable-v{PKG_VERSION}.zip"
+    standard_zip = RELEASES / f"EdgeCat-v{PKG_VERSION}.zip"
     if not portable_zip.is_file():
         skip("便携版 zip 检查", "未构建")
     else:
@@ -370,11 +379,11 @@ def test_artifacts() -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="EdgeCat v1.0.2 发布前冒烟测试")
+    ap = argparse.ArgumentParser(description=f"EdgeCat v{VERSION} 发布前冒烟测试")
     ap.add_argument("--no-zip", action="store_true", help="跳过发布产物检查")
     args = ap.parse_args()
 
-    print("EdgeCat v1.0.2 冒烟测试  ROOT=" + str(ROOT))
+    print(f"EdgeCat v{VERSION}（发布包 v{PKG_VERSION}）冒烟测试  ROOT=" + str(ROOT))
     test_syntax()
     test_residuals()
     test_ports()

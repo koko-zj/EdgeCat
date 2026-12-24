@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "EdgeCat-v1.0.2" / "dist" / "client"))
+sys.path.insert(0, str(HERE.parent / "EdgeCat-v1.0.3" / "dist" / "client"))
 sys.path.insert(0, str(HERE))
 
 import ecat_gui  # noqa: E402

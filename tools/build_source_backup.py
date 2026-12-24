@@ -4,7 +4,7 @@
 
 与另外两个脚本的分工
 --------------------
-    build_pack.py      标准版：只打产品目录 EdgeCat-v1.0.2，给用户运行
+    build_pack.py      标准版：只打产品目录 EdgeCat-v1.0.3，给用户运行
     build_portable.py  便携版：产品目录 + 内置运行时 + exe，给用户免安装运行
     本脚本             源码备份：整个 源码/ 目录（产品 + 构建工具 + 说明）
 
@@ -138,7 +138,7 @@ def manifest(version: str, count: int, raw: int) -> str:
 文件数：{count}　原始大小：{raw:,} B
 
 包含
-  EdgeCat-v1.0.2/   产品源码（dist/client、dist/自建落点、docs、路由表白名单）
+  EdgeCat-v1.0.3/   产品源码（dist/client、dist/自建落点、docs、路由表白名单）
   tools/            构建脚本（build_pack.py / build_portable.py / 本脚本）与图标
   *.bat             构建与控制台入口
   开发说明.md
@@ -161,7 +161,7 @@ def manifest(version: str, count: int, raw: int) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--version", default="1.0.2")
+    ap.add_argument("--version", default="1.0.3")
     ap.add_argument("--dry-run", action="store_true",
                     help="只列清单与体检结果，不写 zip")
     a = ap.parse_args()

@@ -21,7 +21,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-CLIENT = HERE.parent / "EdgeCat-v1.0.2" / "dist" / "client"
+CLIENT = HERE.parent / "EdgeCat-v1.0.3" / "dist" / "client"
 sys.path.insert(0, str(CLIENT))
 
 import ecat_gui  # noqa: E402
@@ -35,6 +35,7 @@ def grab_window(tk_window_id: int, path: str) -> tuple[int, int]:
     """
     from PIL import Image
 
+    _gdi_protos()
     user32 = ctypes.windll.user32
     gdi32 = ctypes.windll.gdi32
 
@@ -75,6 +76,40 @@ def grab_window(tk_window_id: int, path: str) -> tuple[int, int]:
         gdi32.DeleteObject(bmp)
         gdi32.DeleteDC(mem)
         user32.ReleaseDC(hwnd, hdc)
+
+
+def _gdi_protos() -> None:
+    """显式声明 64 位句柄/指针参数类型。
+
+    不声明时 ctypes 默认按 c_int 传参：64 位进程的 GDI 句柄值可能超过 2^31，
+    CreateCompatibleDC / SelectObject 会抛 OverflowError("int too long to convert")，
+    表现为截图偶发失败（句柄小的时候又能跑）。
+    """
+    u, g = ctypes.windll.user32, ctypes.windll.gdi32
+    u.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+    u.GetAncestor.restype = wintypes.HWND
+    u.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    u.GetWindowRect.restype = wintypes.BOOL
+    u.GetWindowDC.argtypes = [wintypes.HWND]
+    u.GetWindowDC.restype = ctypes.c_void_p
+    u.ReleaseDC.argtypes = [wintypes.HWND, ctypes.c_void_p]
+    u.ReleaseDC.restype = ctypes.c_int
+    u.PrintWindow.argtypes = [wintypes.HWND, ctypes.c_void_p, wintypes.UINT]
+    u.PrintWindow.restype = wintypes.BOOL
+    g.CreateCompatibleDC.argtypes = [ctypes.c_void_p]
+    g.CreateCompatibleDC.restype = ctypes.c_void_p
+    g.CreateCompatibleBitmap.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+    g.CreateCompatibleBitmap.restype = ctypes.c_void_p
+    g.SelectObject.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    g.SelectObject.restype = ctypes.c_void_p
+    g.GetDIBits.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.UINT,
+                            wintypes.UINT, ctypes.c_void_p, ctypes.c_void_p,
+                            wintypes.UINT]
+    g.GetDIBits.restype = ctypes.c_int
+    g.DeleteObject.argtypes = [ctypes.c_void_p]
+    g.DeleteObject.restype = wintypes.BOOL
+    g.DeleteDC.argtypes = [ctypes.c_void_p]
+    g.DeleteDC.restype = wintypes.BOOL
 
 
 def main() -> int:

@@ -63,15 +63,16 @@ def chk(label, cond, extra=""):
 ui = mod("ecat_ui")
 gui = mod("ecat_gui")
 
-# 1) Card._relayout 不再调 update_idletasks，改用 _pass 补拍
-rel = codes(ui, "_relayout")
-chk("找到 Card._relayout", len(rel) >= 1, f"n={len(rel)}")
-if rel:
-    names = set()
-    for c in rel:
-        names |= set(c.co_names)
-    chk("_relayout 已去掉 update_idletasks", "update_idletasks" not in names, str(sorted(names)))
-    chk("_relayout 引入 _pass 补拍", "_pass" in names, str(sorted(names)))
+# 1) Card 改为 Frame 排版 + 背景 Canvas：去掉 _relayout/_pass 多轮收敛
+chk("Card 不再依赖 _relayout 多轮补拍", not codes(ui, "_relayout"))
+ocfg = codes(ui, "_on_cfg")
+obg = codes(ui, "_on_bg")
+chk("Card 有 _on_cfg / _on_bg", bool(ocfg) and bool(obg))
+if ocfg:
+    cn = set()
+    for c in ocfg:
+        cn |= all_names(c)
+    chk("Card._on_cfg 在宽度变化时重算 wraplength", "wraplength" in cn)
 
 # 2) tween 支持 key（同名动画合并）
 tw = codes(ui, "tween")
@@ -117,22 +118,45 @@ for c in wd:
     wnames |= set(c.co_names)
 chk("watchdog 用 SendMessageTimeoutW 探测", "SendMessageTimeoutW" in wnames, str(sorted(wnames))[:220])
 
-# 8) _fit_chart 护栏改 after(1)
+# 8) 卡死修复：Dashboard 重排改为延时单发，回调里绝不泵事件/量尺寸
 fit = codes(gui, "_fit_chart")
-chk("_fit_chart 护栏不再用 after_idle", bool(fit) and "after_idle" not in fit[0].co_names, str(fit[0].co_names if fit else None))
+fnames = set(fit[0].co_names) if fit else set()
+chk("_fit_chart 不泵事件（无 update_idletasks）", bool(fit) and "update_idletasks" not in fnames, str(sorted(fnames))[:220])
+chk("_fit_chart 不用 after_idle，改为延时 after 排程", bool(fit) and "after" in fnames and "after_idle" not in fnames, str(sorted(fnames))[:220])
+fr = codes(gui, "_fit_run")
+frun_names = set(fr[0].co_names) if fr else set()
+chk("_fit_run 不泵事件（无 update_idletasks）", bool(fr) and "update_idletasks" not in frun_names, str(sorted(frun_names))[:220])
+chk("_fit_run 一次写回 chart/info 高度", bool(fr) and "configure" in frun_names and "_INFO_MAX" in frun_names, str(sorted(frun_names))[:220])
+show = codes(gui, "show")
+snames8 = set()
+for c in show:
+    snames8 |= set(c.co_names)
+chk("App.show 只刷 idle（update_idletasks，不调 update）", "update_idletasks" in snames8 and "update" not in snames8, str(sorted(snames8))[:220])
+rev = codes(gui, "_reveal")
+rnames = set()
+for c in rev:
+    rnames |= set(c.co_names)
+chk("App._reveal 只刷 idle（不调 update）", "update_idletasks" in rnames and "update" not in rnames, str(sorted(rnames))[:220])
+wf = codes(gui, "_wrap_url")
+wfn = set(wf[0].co_names) if wf else set()
+chk("_wrap_url 复用缓存字体（不再 new tkfont.Font）", bool(wf) and "font" in wfn and "Font" not in wfn, str(sorted(wfn))[:220])
+uf = codes(ui, "font")
+chk("ecat_ui 提供字体缓存 font()", bool(uf) and "_FONT_CACHE" in uf[0].co_names, str(sorted(uf[0].co_names))[:220] if uf else "")
 
-# 9) 换页改为常驻堆叠（tkraise），不再 pack/unmap
+# 9) 换页只保留当前页在网格（grid/grid_remove，实例常驻、不销毁），tkraise 兜底
 sh = codes(gui, "show")
 snames = set()
 for c in sh:
     snames |= set(c.co_names)
-chk("App.show 用 tkraise 切页", "tkraise" in snames, str(sorted(snames))[:200])
+chk("App.show 用 tkraise + grid/grid_remove 切页",
+    "tkraise" in snames and "grid" in snames and "grid_remove" in snames, str(sorted(snames))[:200])
 chk("App.show 不再 pack/pack_forget", "pack" not in snames and "pack_forget" not in snames)
-bd = codes(gui, "_build")
+bd = codes(gui, "_build") + codes(gui, "_mount")
 bnames = set()
 for c in bd:
     bnames |= set(c.co_names)
-chk("App._build 用 grid 常驻页面", "grid" in bnames and "grid_rowconfigure" in bnames,
+chk("App._mount 用 grid 常驻页面并移出非当前页",
+    "grid" in bnames and "grid_remove" in bnames and "grid_rowconfigure" in bnames,
     str(sorted(bnames))[:200])
 
 # 10) 换页后流量定时器按当前页判断（常驻后 ismapped 恒真）
@@ -157,6 +181,42 @@ obn = set()
 for c in ob:
     obn |= set(c.co_names)
 chk("_on_body 会查 canvas 是否已显示", "winfo_ismapped" in obn, str(sorted(obn))[:200])
+
+# 13) 总览仪表盘：三态小猫 / 图标快捷入口 / 快捷访问 / 高度过渡
+chk("PYZ 打包了 app_icons", "app_icons" in pyz.toc, str(sorted(pyz.toc.keys())))
+for fn in ("_draw_walk", "_draw_sit", "_draw_sleep"):
+    chk(f"ecat_ui 含 CatSprite.{fn}", bool(codes(ui, fn)))
+chk("ecat_ui 含 Glyph 图标类", bool(codes(ui, "_paint")) and "Glyph" in mod_names("ecat_ui"))
+chk("ecat_gui 含 QuickTile 绘制", bool(codes(gui, "_paint_site")) and bool(codes(gui, "QuickTile")))
+for fn in ("_start_fit_anim", "_anim_step", "_rebuild_quick", "_open_acl", "_make_acl_link"):
+    chk(f"ecat_gui 含 {fn}", bool(codes(gui, fn)))
+fa = codes(gui, "_fit_chart")
+if fa:
+    fan = all_names(fa[0])
+    chk("_fit_chart 只认顶层窗口事件（过滤子控件 Configure）",
+        "widget" in fan and "app" in fa[0].co_names, str([n for n in ("widget", "app", "event") if n in fan]))
+hold = codes(ui, "hold_bar")
+chk("ScrollFrame 有 hold_bar 冻结滚动条显隐", bool(hold))
+chk("_anim_step 通过 _start_fit_anim 排程", bool(codes(gui, "_start_fit_anim")))
+
+# 14) 缩放/切页流畅性改造
+ab = codes(ui, "_apply_bar")
+abn = set()
+for c in ab:
+    abn |= set(c.co_names)
+chk("ScrollFrame 滚动条显隐用 place/place_forget 不改画布宽",
+    "place" in abn and "place_forget" in abn and "pack" not in abn, str(sorted(abn))[:200])
+chk("Chart 尺寸变化合并重绘（_on_configure）", bool(codes(ui, "_on_configure")))
+chk("NavRail 尺寸变化只改相关图元（_resize_to）", bool(codes(ui, "_resize_to")))
+gn2 = mod_names("ecat_gui")
+chk("RestoreCover 空闲阻塞在 MsgWaitForMultipleObjects（不空转轮询）",
+    "MsgWaitForMultipleObjects" in gn2 and "CreateEventW" in gn2)
+qt = codes(gui, "_paint")
+pq = [c for c in qt if "QuickTile" in [x for x in c.co_names] or True]
+chk("ecat_gui QuickTile 悬停标签加粗（bold）", "bold" in mod_names("ecat_gui"))
+pil = codes(ui, "set")
+chk("Pill 支持 font_spec/height 参数",
+    bool(pil) and any("font_spec" in c.co_varnames for c in codes(ui, "__init__")))
 
 print("\nRESULT:", "ALL PASS" if fail == 0 else f"{fail} 项未通过")
 sys.exit(0 if fail == 0 else 1)

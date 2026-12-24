@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CLIENT = ROOT / "EdgeCat-v1.0.2" / "dist" / "client"
+CLIENT = ROOT / "EdgeCat-v1.0.3" / "dist" / "client"
 sys.path.insert(0, str(CLIENT))
 
 import env_proxy  # noqa: E402
@@ -41,13 +41,18 @@ def main() -> int:
 
     print("== 2. 环境变量备份 / 还原（纯内存替身，不碰注册表）==")
     real = {k: getattr(env_proxy, k) for k in
-            ("_get", "_set", "_del", "_broadcast", "backup_path", "configured_port")}
+            ("_get", "_set", "_del", "_broadcast", "backup_path", "configured_port",
+             "_refresh_shell", "_shell_proxy_state", "_log", "_explorer_pids")}
     real_windows = env_proxy._WINDOWS
     try:
         env_proxy._WINDOWS = True
         casts: list[int] = []
+        shell_state = {"residual": False}
         env_proxy._broadcast = lambda: casts.append(1)
         env_proxy.configured_port = lambda default=18888: 18888
+        env_proxy._refresh_shell = lambda port, want: None
+        env_proxy._shell_proxy_state = lambda port: bool(shell_state["residual"])
+        env_proxy._log = lambda msg: None
         with tempfile.TemporaryDirectory() as td:
             env_proxy.backup_path = lambda: Path(td) / "env_proxy_backup.json"
 
@@ -170,6 +175,35 @@ def main() -> int:
             check("enable 后 needs_cleanup=True", env_proxy.needs_cleanup(18888) is True)
             check("inspect 对其它端口 active=False", env_proxy.inspect(18999)["active"] is False)
             env_proxy.disable(quiet=True)
+
+            # (j) v1.0.3：注册表已干净，但 explorer 进程环境块仍带残留 → 仍需清理
+            store.clear()
+            shell_state["residual"] = True
+            check("注册表干净但 explorer 残留 → needs_cleanup=True",
+                  env_proxy.needs_cleanup(18888) is True)
+            check("inspect 标出 shell_residual", env_proxy.inspect(18888).get("shell_residual") is True)
+            refresh_calls: list[tuple[int, bool]] = []
+            env_proxy._refresh_shell = lambda port, want: refresh_calls.append((port, bool(want)))
+            env_proxy.disable(quiet=True)
+            check("disable 在注册表无变化时仍刷新 explorer",
+                  bool(refresh_calls) and refresh_calls[-1] == (18888, False), str(refresh_calls))
+            shell_state["residual"] = False
+            refresh_calls.clear()
+            env_proxy.enable(18888, quiet=True)
+            check("enable 后也刷新 explorer",
+                  bool(refresh_calls) and refresh_calls[-1] == (18888, True), str(refresh_calls))
+            env_proxy.disable(quiet=True)
+
+            # (k) v1.0.3 修正：环境块同步只发消息，不杀 explorer；定向补发用指针传 lParam
+            src = Path(env_proxy.__file__).read_text(encoding="utf-8")
+            check("env_proxy 不含 taskkill / 重启 explorer",
+                  "taskkill" not in src and "def _restart_explorer" not in src)
+            check("定向补发消息用 UTF-16 缓冲区地址作 LPARAM",
+                  "create_unicode_buffer(\"Environment\")" in src
+                  and "lparam = ctypes.addressof(buf)" in src)
+            env_proxy._explorer_pids = lambda: []
+            check("_send_to_explorer_windows 无 explorer 时返回 0 不抛错",
+                  env_proxy._send_to_explorer_windows() == 0)
     finally:
         for k, v in real.items():
             setattr(env_proxy, k, v)
@@ -228,7 +262,47 @@ def main() -> int:
     check("launch_silent 传递 --env-proxy on", 'cmd += ["--env-proxy", "on"]' in ls
           and 'cfg.get("env_proxy_on")' in ls or '_cfg.get("env_proxy_on")' in ls)
 
+    print("== 5. 快捷访问 / 状态猫 / 图标 ==")
+    with tempfile.TemporaryDirectory() as td:
+        exe = Path(td) / "Demo App.exe"
+        exe.write_bytes(b"MZ")
+        out = app_launcher.write_launcher(str(exe), port=18999, out_dir=td)
+        lst = app_launcher.list_launchers(td)
+        check("list_launchers 枚举启动脚本并解析 TARGET",
+              len(lst) == 1 and lst[0]["name"] == "Demo App" and lst[0]["target"] == str(exe),
+              str(lst))
+        check("list_launchers 标出目标存在", lst and lst[0]["exists"] is True)
+        (Path(td) / "gone.exe").write_bytes(b"MZ")
+        cmd = app_launcher.write_launcher(str(Path(td) / "gone.exe"), port=18999, out_dir=td)
+        (Path(td) / "gone.exe").unlink()
+        lst2 = {x["script"].name: x for x in app_launcher.list_launchers(td)}
+        check("目标被删后 exists=False", cmd.name in lst2 and lst2[cmd.name]["exists"] is False,
+              str(lst2.get(cmd.name)))
+        _ = out
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 8
+        icon_p = app_launcher.set_custom_icon(Path(td) / "Demo App-EdgeCat.cmd", png)
+        check("自定义图标写入 launchers/icons", icon_p.is_file() and icon_p.read_bytes() == png)
+        app_launcher.clear_custom_icon(Path(td) / "Demo App-EdgeCat.cmd")
+        check("恢复默认图标会删除自定义图标", not icon_p.exists())
+        check("读取不存在的启动脚本不抛错", app_launcher.parse_launcher_target(Path(td) / "nope.cmd") is None)
+
+        import app_icons
+        ico = Path(td) / "sample.png"
+        ico.write_bytes(png)
+        cached = app_icons.cached_exe_icon(ico, cache_dir=Path(td) / "cache")
+        check("非 exe 路径不缓存图标", cached is None)
+        sys_exe = Path(os.environ.get("WINDIR", r"C:\Windows")) / "explorer.exe"
+        if sys_exe.is_file():
+            data = app_icons.icon_png(sys_exe, out=64)
+            check("icon_png 从 explorer.exe 提取 64px PNG",
+                  isinstance(data, (bytes, bytearray)) and bytes(data[:8]) == b"\x89PNG\r\n\x1a\n"
+                  and len(data) > 100, str(len(data) if data else 0))
+            cp = app_icons.cached_exe_icon(sys_exe, cache_dir=Path(td) / "cache")
+            check("cached_exe_icon 落盘缓存", cp is not None and cp.is_file()
+                  and cp.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n")
+
     gui = (CLIENT / "ecat_gui.py").read_text(encoding="utf-8")
+    ui = (CLIENT / "ecat_ui.py").read_text(encoding="utf-8")
     check("界面含「桌面应用接入」卡片", 'Card(box, "桌面应用接入"' in gui)
     check("桌面应用接入用分段控件区分两种方式",
           '("global", "全局环境变量")' in gui and '("launcher", "单应用启动脚本")' in gui
@@ -249,16 +323,54 @@ def main() -> int:
     i_allow = acl_body.find('Card(box, "进程白名单"')
     check("访问控制卡片顺序：严格出口→桌面应用接入→进程白名单",
           0 <= i_strict < i_env < i_allow, f"{i_strict}/{i_env}/{i_allow}")
-    check("关于页升级说明为 v1.0.2 且只列严格出口与桌面应用接入",
-          "v1.0.2 两项新增：严格出口、桌面应用接入" in gui
+    check("关于页升级说明精简分类汇总（相对 v1.0.2 版本）",
+          "相对 v1.0.2 版本的主要改动" in gui
+          and "总览改为仪表盘" in gui
+          and '("界面", [' in gui and '("桌面应用接入", [' in gui
+          and '("其它", [' in gui
           and "v1.0.1 四项改进" not in gui
-          and "入口重排" not in gui)
-    check("总览访问控制显示三项",
-          '("严格出口", "进程白名单", "全局环境变量")' in gui
-          and "def _paint_acl_flag" in gui)
-    check("总览访问控制状态用指示灯：绿点亮、灰点灭",
-          "dot.configure(fg=T.TONE_OK if on else T.TEXT_3)" in gui
-          and '"已开启" if on' not in gui)
+          and "相对 v1.0.3 发布版的全部改动" not in gui
+          and "入口重排" not in gui
+          and "总览实时信息改为七列" not in gui)
+    check("升级说明不标注额外修订包号（软件即 v1.0.3）",
+          "1.0.3.1" not in gui and "修订重打包" not in gui)
+    check("总览状态用三态动效小猫（行走 / 端坐 / 蜷睡）",
+          "class CatSprite" in ui and "_draw_walk" in ui and "_draw_sit" in ui
+          and "_draw_sleep" in ui and "self.cat.set(" in gui
+          and 'mode = "walk"' not in gui and "_pulse_dot" not in gui)
+    check("总览状态改掉呼吸点 / 大圆环",
+          "def _pulse_dot" not in gui and "self._pulse" not in gui
+          and "StatusRing" not in gui)
+    check("访问控制三项是带图标的跳转链接而非状态点",
+          "def _make_acl_link" in gui and "def _open_acl" in gui
+          and "class Glyph" in ui and "def focus_section" in gui
+          and "def _paint_acl_flag" in gui
+          and 'dot.configure(fg=T.TONE_OK if on else T.TEXT_3)' not in gui
+          and "def _make_behavior_cell" not in gui
+          and "def _sync_behavior" not in gui
+          and "接入与驻留" not in gui)
+    check("总览三列事实自然宽，进程与上游 Worker 同列对齐",
+          "grid.columnconfigure(2, weight=1)" in gui
+          and "grid.columnconfigure(1, weight=0)" in gui
+          and "self._proc_cell.grid(row=1, column=2" in gui)
+    check("快捷访问：五个默认站点 + 启动脚本快捷方式 + 图标",
+          all(u in gui for u in ("https://duckduckgo.com", "https://www.google.com",
+                                 "https://chatgpt.com", "https://claude.ai",
+                                 "https://antigravity.google.com"))
+          and "class QuickTile" in gui and "def _rebuild_quick" in gui
+          and "app_icons.cached_exe_icon" in gui
+          and "def _change_app_icon" in gui and "def _reset_app_icon" in gui
+          and "def _launch_app" in gui and "def _open_url" in gui)
+    check("窗口重排只认顶层/视口 Configure + 立即落定（无延迟动画）",
+          "self.after_cancel(self._fit_job)" in gui
+          and 'self.app.bind("<Configure>", self._fit_chart' in gui
+          and 'getattr(event, "widget", None)' in gui
+          and 'w is not self.app and w is not getattr(self, "scroll", None).canvas' in gui
+          and "def _fit_run" in gui and "def _set_info_height" in gui
+          and "def _start_fit_anim" in gui and "def _anim_step" in gui
+          and "hold_bar(True)" in gui and "hold_bar(False)" in gui
+          and "def prefetch_status" in gui and "def settle_initial" in gui
+          and "self.update_idletasks()" not in gui[gui.find("def _fit_chart"):gui.find("def _set_info_height")])
     ctrl = (CLIENT / "ecat_control.py").read_text(encoding="utf-8")
     check("collect_status 返回 strict_egress",
           '"strict_egress": bool(cfg.get("strict_egress", False))' in ctrl)
@@ -278,15 +390,15 @@ def main() -> int:
           'return "PROXY 127.0.0.1:18888";' in strict_pac and "DIRECT" not in strict_pac.split("FindProxyForURL")[1].replace('return "DIRECT"', ""))
     check("普通模式 PAC 仍保留 DIRECT 回退", "PROXY 127.0.0.1:18888; DIRECT" in loose_pac)
 
-    doc = ROOT / "EdgeCat-v1.0.2" / "docs" / "08-桌面应用接入.md"
-    check("新增 08-桌面应用接入.md", doc.is_file())
+    doc = ROOT / "EdgeCat-v1.0.3" / "docs" / "06-桌面应用接入.md"
+    check("新增 06-桌面应用接入.md", doc.is_file())
     if doc.is_file():
         d = doc.read_text(encoding="utf-8")
         for kw in ("Claude Desktop", "ChatGPT Desktop", "Antigravity", "respect_system_proxy",
                    "桌面应用接入", "单应用启动脚本"):
             check(f"文档覆盖 {kw}", kw in d)
-    up_doc = ROOT / "EdgeCat-v1.0.2" / "docs" / "09-版本升级说明.md"
-    check("v1.0.1 升级说明归档到 docs/09", up_doc.is_file()
+    up_doc = ROOT / "EdgeCat-v1.0.3" / "docs" / "11-版本升级说明.md"
+    check("v1.0.1 升级说明归档到 docs/11", up_doc.is_file()
           and "## v1.0.1" in up_doc.read_text(encoding="utf-8")
           and "PAC 回退" in up_doc.read_text(encoding="utf-8"))
 

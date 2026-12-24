@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CLIENT = ROOT / "EdgeCat-v1.0.2" / "dist" / "client"
+CLIENT = ROOT / "EdgeCat-v1.0.3" / "dist" / "client"
 sys.path.insert(0, str(CLIENT))
 
 PASS = 0
@@ -237,13 +237,13 @@ def test_sources() -> None:
     check("remove_autostart 同时移除看门狗与计划任务",
           "WATCHDOG_VALUE_NAME" in ra and "TASK_NAME" in ra)
 
-    doc08 = (ROOT / "EdgeCat-v1.0.2" / "docs" / "08-桌面应用接入.md").read_text(encoding="utf-8")
-    doc05 = (ROOT / "EdgeCat-v1.0.2" / "docs" / "05-故障排查.md").read_text(encoding="utf-8")
-    doc07 = (ROOT / "EdgeCat-v1.0.2" / "docs" / "07-便携版与图形界面.md").read_text(encoding="utf-8")
+    doc06 = (ROOT / "EdgeCat-v1.0.3" / "docs" / "06-桌面应用接入.md").read_text(encoding="utf-8")
+    doc09 = (ROOT / "EdgeCat-v1.0.3" / "docs" / "09-故障排查.md").read_text(encoding="utf-8")
+    doc05 = (ROOT / "EdgeCat-v1.0.3" / "docs" / "05-图形界面与便携版.md").read_text(encoding="utf-8")
     check("文档写明先恢复直连与 5 秒看门狗",
-          "先恢复直连" in doc08 and "每 5 秒" in doc08
-          and "每 5 秒" in doc07 and "约 10 秒" in doc08)
-    check("排障文档更新为数据面 2 次探活", "连续 2 次" in doc05 and "每 10 秒" in doc05)
+          "先恢复直连" in doc06 and "每 5 秒" in doc06
+          and "每 5 秒" in doc05 and "约 10 秒" in doc06)
+    check("排障文档更新为数据面 2 次探活", "连续 2 次" in doc09 and "每 10 秒" in doc09)
 
 
 def test_env_backup_port() -> None:

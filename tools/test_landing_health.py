@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CLIENT = ROOT / "EdgeCat-v1.0.2" / "dist" / "client"
+CLIENT = ROOT / "EdgeCat-v1.0.3" / "dist" / "client"
 sys.path.insert(0, str(CLIENT))
 
 PASS = 0
@@ -139,8 +139,10 @@ def test_keepalive_probe() -> None:
         tc.LANDING_COOL_UNTIL = time.monotonic() + 100.0
         tc._LANDING_OK[0] = False
         _run_keepalive_until(tc, ok_probe)
-        check("保活 200：确认健康并解除冷却",
-              tc._LANDING_OK.get(0) is True and not tc._landing_cooling(),
+        # v1.0.3：/health 200 只说明实例已醒，不代表「本机→Worker→落点」隧道通；
+        # 旧实现每次探活成功都改写 _LANDING_OK 并清冷却，导致 CF/AI 站反复撞 502。
+        check("保活 200：不把实例醒着当隧道健康，也不解除冷却",
+              tc._LANDING_OK.get(0) is False and tc._landing_cooling(),
               f"ok={tc._LANDING_OK}")
         check("保活 200：刷新最近成功时间戳", tc._LAST_KEEPALIVE_OK > 0)
     finally:
@@ -218,12 +220,16 @@ def test_sources() -> None:
     i = src.find("async def _landing_keepalive_loop")
     j = src.find("# ---- v1.19.9（A）", i)
     body = src[i:j] if i >= 0 and j > i else ""
-    check("保活循环不再用探测结果写 _LANDING_OK 假", "_LANDING_OK[i] = ok" not in body)
-    check("保活循环失败分支不再设置冷却",
-          "LANDING_COOL_UNTIL = time.monotonic() + _LANDING_COOL_SEC" not in body)
+    check("保活循环成功/失败分支都不写 _LANDING_OK",
+          "_LANDING_OK[i] = True" not in body and "_LANDING_OK[i] = ok" not in body)
+    check("保活循环永不改写冷却（LANDING_COOL_UNTIL）",
+          "LANDING_COOL_UNTIL" not in body.split("profs = list")[0]
+          and "LANDING_COOL_UNTIL" not in body.split("profs = list")[1]
+          if "profs = list" in body else "LANDING_COOL_UNTIL" not in body)
     check("保活循环明示失败不改变落点判定", "不改变落点判定" in body)
-    check("handle 失败路径调用 _landing_failure",
-          "if not _l2_used and _LEG_KIND.get(host) == \"landing\":\n"
+    check("handle 失败路径调用 _landing_failure（不重复计数）",
+          "if (not _landing_counted and not _l2_used\n"
+          "                    and _LEG_KIND.get(host) == \"landing\"):\n"
           "                _landing_failure(host, exc)" in src)
     check("handle 首字节成功调用 _landing_success",
           "if not _l2_used:\n                _landing_success(host)" in src)

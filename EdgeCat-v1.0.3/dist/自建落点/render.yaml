@@ -1,0 +1,31 @@
+# Render Blueprint —— 一键创建境外落点（B 方案）
+#
+# 用法：
+#   1. 把本目录推到自己的 GitHub 仓库（私有仓库即可）
+#   2. Render Dashboard → New → Blueprint → 选中该仓库
+#   3. 按提示填 TUNNEL_TOKEN（随便 32 位随机串，务必记住，Worker 要用同一串）
+#
+# 说明：
+#   - 免费实例 15 分钟无流量会休眠，冷启动约 30-50s。
+#     这只影响「隔了很久的第一次 AI 请求」，之后持续可用。
+#   - 区域美国 oregon（US West）：AI 站点对「美国出口」的画像更接近常规用户，
+#     风险判定通常优于新加坡。跨太平洋延迟与新加坡相近，不要选 ohio/virginia（东部更慢）。
+#     注意 region 一旦创建不能改，切换区域必须新建服务，且新建后要删掉旧服务
+#     —— 免费额度 750 实例小时/月，单实例 24/7 约 730 小时，两套并存会超额被暂停。
+
+services:
+  - type: web
+    name: tunnel-landing
+    runtime: python
+    plan: free
+    region: oregon
+    # 必须装 cryptography：纯 Python AES-GCM 只有约 0.8 MB/s（原生 OpenSSL 快三个量级）；
+    # 依赖清单在 requirements.txt（版本范围 cryptography>=42,<50）。
+    buildCommand: "pip install --no-cache-dir -r requirements.txt"
+    startCommand: "python -u tunnel_server.py --listen 0.0.0.0 --port $PORT"
+    healthCheckPath: /
+    envVars:
+      - key: TUNNEL_TOKEN
+        sync: false          # 由你在创建时手填，不写进仓库
+      - key: PYTHON_VERSION
+        value: "3.12.6"
