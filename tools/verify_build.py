@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """从 exe 内嵌 PYZ 里把字节码取出来，逐条核对本次修复是否真的进了 exe。"""
 import sys, types
+from pathlib import Path
 from PyInstaller.archive.readers import CArchiveReader
 
 exe = sys.argv[1]
@@ -217,6 +218,20 @@ chk("ecat_gui QuickTile 悬停标签加粗（bold）", "bold" in mod_names("ecat
 pil = codes(ui, "set")
 chk("Pill 支持 font_spec/height 参数",
     bool(pil) and any("font_spec" in c.co_varnames for c in codes(ui, "__init__")))
+
+# 15) 多 Cloudflare 账号：图形向导点选账号（不再 input() 卡住）
+chk("ecat_gui 有账号点选方法 _show_cf_pick", bool(codes(gui, "_show_cf_pick")))
+chk("ecat_gui 处理 need_account 并带 accounts", "need_account" in mod_names("ecat_gui"))
+_api_f = Path(exe).resolve().parent / "dist" / "client" / "ecat_setup_api.py"
+if _api_f.is_file():
+    _api_s = _api_f.read_text(encoding="utf-8", errors="replace")
+    chk("ecat_setup_api cf-check 返回 need_account + accounts",
+        "need_account" in _api_s and "cf_list_accounts" in _api_s
+        and "act_cf_check(_need(a.token, \"--token\")," in _api_s)
+    _setup_f = _api_f.with_name("ecat_setup.py")
+    _setup_s = _setup_f.read_text(encoding="utf-8", errors="replace")
+    chk("ecat_setup 提供无交互 cf_list_accounts 与 isatty 保护",
+        "def cf_list_accounts" in _setup_s and "isatty()" in _setup_s)
 
 print("\nRESULT:", "ALL PASS" if fail == 0 else f"{fail} 项未通过")
 sys.exit(0 if fail == 0 else 1)

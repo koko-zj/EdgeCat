@@ -496,23 +496,55 @@ def cf_verify_token(token: str) -> bool:
     return False
 
 
-def cf_account_id(token: str) -> str:
+def cf_list_accounts(token: str) -> list[dict] | None:
+    """查询令牌可见的 Cloudflare 账号列表（纯只读、绝不 input）。
+
+    失败返回 None（原因已打印），成功返回账号列表（可能为空）。
+    图形向导（ecat_setup_api）与命令行向导共用；这里曾把「多账号选择」
+    塞进 cf_account_id 里调 input()，图形向导的 stdin 为空会直接退出，
+    表现为校验卡住、没有可操作的账号选择 —— 查询与交互必须分开。
+    """
     code, r = cf_call("GET", "/accounts?per_page=50", token, timeout=30)
     if code != 200 or not r.get("success"):
         err(f"读取账号列表失败（HTTP {code}）：{cf_errors(r)}")
-        return ""
+        return None
     items = r.get("result") or []
+    return [x for x in items if isinstance(x, dict) and x.get("id")]
+
+
+def cf_account_id(token: str, account: str = "", allow_prompt: bool = True) -> str:
+    """确定要部署的 Cloudflare 账号 ID（已选定的 account 优先）。
+
+    account 非空时先核对它仍在当前令牌可见的列表内；allow_prompt=False
+    或 stdin 不是交互终端时绝不调 input()，只报错并列出账号返回空串。
+    """
+    items = cf_list_accounts(token)
+    if items is None:
+        return ""
     if not items:
         err("该 Token 看不到任何账号。请确认 Token 的账号资源权限包含 Account。")
         return ""
-    if len(items) == 1:
-        aid = items[0].get("id", "")
-        ok(f"账号：{items[0].get('name', '')}  ({aid[:8]}…)")
+    want = (account or "").strip()
+    picked = next((x for x in items if str(x.get("id", "")) == want), None) if want else None
+    if picked is None and want:
+        warn("之前选择/指定的 Cloudflare 账号已不在当前令牌可见的账号列表中，请重新选择。")
+    if picked is None and len(items) == 1:
+        picked = items[0]
+    if picked is not None:
+        aid = str(picked.get("id", ""))
+        ok(f"账号：{picked.get('name', '')}  ({aid[:8]}…)")
         return aid
+    stdin = getattr(sys, "stdin", None)
+    if not allow_prompt or not (stdin is not None and stdin.isatty()):
+        err("检测到多个 Cloudflare 账号，但当前无法交互选择；"
+            "请在图形向导的账号列表里点击选择，或改用命令行安装引导。")
+        for i, x in enumerate(items, 1):
+            info(f"  {i}. {x.get('name', '')}  ({x.get('id', '')})")
+        return ""
     print()
-    names = [f"{x.get('name','')}  ({x.get('id','')[:8]}…)" for x in items]
+    names = [f"{x.get('name', '')}  ({x.get('id', '')[:8]}…)" for x in items]
     idx = choose("检测到多个 Cloudflare 账号，请选择要部署的账号", names, 1)
-    return items[idx - 1].get("id", "")
+    return str(items[idx - 1].get("id", ""))
 
 
 def cf_ensure_subdomain(token: str, account_id: str, preferred: str) -> str:
@@ -1025,8 +1057,10 @@ def main() -> int:
             st["worker_mode"] = "manual_url"
             save_state(st)
         else:
-            if not st.get("cf_account"):
-                st["cf_account"] = cf_account_id(st["cf_token"])
+            # 已记录的账号也先核对（换过令牌或账号被移出后不能沿用旧 ID）
+            aid = cf_account_id(st["cf_token"], st.get("cf_account") or "")
+            if aid != (st.get("cf_account") or ""):
+                st["cf_account"] = aid
                 save_state(st)
             if not st.get("cf_account"):
                 return 1

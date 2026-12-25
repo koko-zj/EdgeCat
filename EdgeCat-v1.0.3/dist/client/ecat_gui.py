@@ -4267,6 +4267,16 @@ class WizardPage(tk.Frame):
         Button(row, "校验", self._check_cf, kind="primary",
                height=36, width=86).pack(side="left", padx=(14, 0))
 
+        # 令牌可见多个 Cloudflare 账号时，这里按账号逐行列出按钮供点选。
+        # 以前后端校验遇到多账号直接 input() 问序号，图形界面没有 stdin，
+        # 进程当场退出、界面上只剩一句「请选择要部署的账号」却无处可操作。
+        self.cf_pick = tk.Frame(body, bg=T.CARD)
+        self.cf_pick_label = tk.Label(self.cf_pick, text="", bg=T.CARD, fg=T.TEXT,
+                                      font=ui(9, "bold"), anchor="w")
+        self.cf_pick_label.pack(anchor="w", pady=(0, 6))
+        self.cf_pick_rows = tk.Frame(self.cf_pick, bg=T.CARD)
+        self.cf_pick_rows.pack(fill="x")
+
         self.cf_text = LogView(body, rows=6, bg=T.CARD)
         self.cf_text.pack(fill="x", pady=(14, 0))
         return f
@@ -4276,11 +4286,38 @@ class WizardPage(tk.Frame):
         self.cf_show.set(on)
         self.cf_field.set_show("" if on else "•")
 
-    def _check_cf(self) -> None:
+    def _hide_cf_pick(self) -> None:
+        try:
+            self.cf_pick.pack_forget()
+        except tk.TclError:
+            pass
+
+    def _show_cf_pick(self, accounts: list) -> None:
+        """列出令牌可见的多个账号，点一行即用该账号重新校验。"""
+        for w in self.cf_pick_rows.winfo_children():
+            w.destroy()
+        for acc in accounts:
+            if not isinstance(acc, dict):
+                continue
+            aid = str(acc.get("id", "") or "")
+            if not aid:
+                continue
+            label = str(acc.get("label") or f"{acc.get('name', '')}  ({aid[:8]}…)")
+            btn = Button(self.cf_pick_rows, label,
+                         lambda _aid=aid: self._check_cf(_aid),
+                         kind="secondary", height=34, font_spec=ui(9), bg=T.CARD)
+            btn.pack(anchor="w", pady=(0, 6))
+        if not self.cf_pick_rows.winfo_children():
+            return
+        self.cf_pick_label.configure(text="检测到多个 Cloudflare 账号，请选择要部署的账号：")
+        self.cf_pick.pack(fill="x", pady=(12, 0), before=self.cf_text)
+
+    def _check_cf(self, account: str = "") -> None:
         token = self.cf_var.get().strip()
         if not token:
             messagebox.showinfo(APP_NAME, "请先粘贴 Cloudflare API 令牌。")
             return
+        self._hide_cf_pick()
         self.cf_text.clear()
         self.cf_text.append("正在校验…（约 1–3 秒）")
 
@@ -4290,11 +4327,22 @@ class WizardPage(tk.Frame):
                     d = json.loads(s[len("@@RESULT@@"):])
                 except json.JSONDecodeError:
                     return
-                if d.get("ok"):
+                if d.get("need_account"):
+                    self.state.pop("account", None)
+                    self.cf_text.append(d.get("error")
+                                        or "检测到多个 Cloudflare 账号，请选择要部署的账号。")
+                    if account:
+                        self.cf_text.append("所选账号不可用，请重新点选。")
+                    self._show_cf_pick(d.get("accounts") or [])
+                elif d.get("ok"):
                     self.state["cf_token"] = token
                     self.state["account"] = d.get("account", "")
+                    self.state["cf_account_name"] = d.get("account_name", "")
                     self.state["cf_subdomain"] = d.get("subdomain", "")
-                    self.cf_text.append(f"校验通过。账号 ID：{d.get('account')}")
+                    name = d.get("account_name") or ""
+                    self.cf_text.append(
+                        f"校验通过。账号：{name}（{d.get('account')}）" if name
+                        else f"校验通过。账号 ID：{d.get('account')}")
                     if d.get("subdomain"):
                         self.cf_text.append(f"已有子域：{d['subdomain']}")
                 else:
@@ -4303,7 +4351,8 @@ class WizardPage(tk.Frame):
             else:
                 self.cf_text.append(s)
 
-        self.app.api("cf-check", ["--token", token], on_line=line)
+        args = ["--token", token] + (["--account", account] if account else [])
+        self.app.api("cf-check", args, on_line=line)
 
     # ---------- Step 4：部署 Worker ----------
 

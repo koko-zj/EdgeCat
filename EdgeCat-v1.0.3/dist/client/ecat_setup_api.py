@@ -14,7 +14,7 @@
 --------
     env                                              环境自检
     token-gen                                        生成隧道令牌
-    cf-check      --token T                          Cloudflare 令牌校验
+    cf-check      --token T [--account A]            Cloudflare 令牌校验（多账号返回 need_account + accounts）
     cf-subdomain  --token T --account A [--name N]   查询/创建 workers.dev 子域
     cf-deploy     --token T --account A --script S --tunnel-token K [--landing U]
     render        --render-key K --gh-token G --tunnel-token K [--name N]
@@ -159,26 +159,63 @@ def act_token_gen() -> int:
 
 # ============================ 动作：Cloudflare ============================
 
-def act_cf_check(token: str) -> int:
+def _cf_account_items(items: list[dict]) -> list[dict]:
+    """把 Cloudflare /accounts 的原始条目整理成界面可点选的账号项。"""
+    out: list[dict] = []
+    for x in items:
+        aid = str(x.get("id", "") or "")
+        name = str(x.get("name", "") or "")
+        out.append({"id": aid, "name": name,
+                    "label": f"{name or '（未命名账号）'}  ({aid[:8]}…)"})
+    return out
+
+
+def act_cf_check(token: str, account: str = "") -> int:
+    """校验令牌并确定部署账号（不交互）。
+
+    令牌可见多个账号且未指定 --account 时，返回 need_account + accounts
+    让图形向导展示列表点选；绝不能走 cf_account_id() 的 input() 分支 ——
+    本脚本的标准输入是空串，input() 会直接抛 EOF 退出，界面只剩一行
+    「请选择要部署的账号」却无处可输入。
+    """
     if not token:
         return emit(False, error="令牌为空")
     print("  正在校验 Cloudflare 令牌…")
     if not S.cf_verify_token(token):
         return emit(False, error="令牌校验失败：权限不足、已失效，或不是 API Token")
 
-    account = S.cf_account_id(token)
-    if not account:
-        return emit(False, error="令牌有效，但读不到账号 ID（可能缺 Account 读取权限）")
-    print(f"  账号 ID {account}")
+    items = S.cf_list_accounts(token)
+    if items is None:
+        return emit(False, error="令牌有效，但读取账号列表失败（网络或账号权限不足）")
+    if not items:
+        return emit(False, error="令牌有效，但看不到任何账号（需包含 账户→账户设置→读取 权限）")
 
-    sub = ""
-    code, r = S.cf_call("GET", f"/accounts/{account}/workers/subdomain", token, timeout=30)
+    accounts = _cf_account_items(items)
+    want = (account or "").strip()
+    picked = next((a for a in accounts if a["id"] == want), None) if want else None
+    if want and picked is None:
+        return emit(False, error="指定的 Cloudflare 账号不在该令牌可见的账号列表中",
+                    accounts=accounts)
+    if picked is None and len(accounts) == 1:
+        picked = accounts[0]
+    if picked is None:
+        print(f"  检测到 {len(accounts)} 个 Cloudflare 账号，请选择要部署的账号：")
+        for i, a in enumerate(accounts, 1):
+            print(f"    {i}. {a['label']}")
+        return emit(False, need_account=True, accounts=accounts,
+                    error="检测到多个 Cloudflare 账号，请选择要部署的账号")
+
+    aid = picked["id"]
+    print(f"  账号：{picked['name']}  ({aid[:8]}…)")
+    print(f"  账号 ID {aid}")
+    code, r = S.cf_call("GET", f"/accounts/{aid}/workers/subdomain", token, timeout=30)
     sub = ((r.get("result") or {}).get("subdomain") or "").strip()
     if sub:
         print(f"  workers.dev 子域 {sub}")
     else:
         print("  该账号还没有 workers.dev 子域（下一步会自动创建）")
-    return emit(True, account=account, subdomain=sub)
+    return emit(True, account=aid, account_name=picked["name"],
+                accounts=accounts, subdomain=sub)
 
 
 def act_cf_subdomain(token: str, account: str, name: str) -> int:
@@ -542,6 +579,7 @@ def main() -> int:
 
     p = sub.add_parser("cf-check")
     p.add_argument("--token", default=None, help="可经 ECAT_API_SECRETS 传入")
+    p.add_argument("--account", default="", help="多账号时指定要部署的账号 ID")
 
     p = sub.add_parser("cf-subdomain")
     p.add_argument("--token", default=None, help="可经 ECAT_API_SECRETS 传入")
@@ -606,7 +644,7 @@ def main() -> int:
     if a.action == "token-gen":
         return act_token_gen()
     if a.action == "cf-check":
-        return act_cf_check(_need(a.token, "--token"))
+        return act_cf_check(_need(a.token, "--token"), (a.account or "").strip())
     if a.action == "cf-subdomain":
         return act_cf_subdomain(_need(a.token, "--token"), a.account.strip(), a.name)
     if a.action == "cf-deploy":

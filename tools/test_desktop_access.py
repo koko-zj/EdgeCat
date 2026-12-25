@@ -402,6 +402,48 @@ def main() -> int:
           and "## v1.0.1" in up_doc.read_text(encoding="utf-8")
           and "PAC 回退" in up_doc.read_text(encoding="utf-8"))
 
+    # 多 Cloudflare 账号：图形向导必须能点选账号，后端不得在无 stdin 时 input()
+    check("API cf-check 支持 --account 指定已选账号",
+          '"--account"' in (CLIENT / "ecat_setup_api.py").read_text(encoding="utf-8")
+          and "need_account" in (CLIENT / "ecat_setup_api.py").read_text(encoding="utf-8"))
+    check("图形向导有账号点选列表（_show_cf_pick / need_account）",
+          "def _show_cf_pick" in gui and "need_account" in gui
+          and "cf_pick_rows" in gui)
+    import builtins, contextlib, io as _io
+    import ecat_setup_api as api
+    import ecat_setup as setup
+    ov, ol, oc = setup.cf_verify_token, setup.cf_list_accounts, setup.cf_call
+    try:
+        setup.cf_verify_token = lambda t: True
+        setup.cf_list_accounts = lambda t: [{"id": "a" * 32, "name": "甲"},
+                                             {"id": "b" * 32, "name": "乙"}]
+        setup.cf_call = lambda m, p, t, **k: (200, {"success": True,
+                                                   "result": {"subdomain": "demo"}})
+
+        def call_check(*args):
+            buf = _io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = api.act_cf_check(*args)
+            res = {}
+            for ln in buf.getvalue().splitlines():
+                if ln.startswith("@@RESULT@@"):
+                    res = json.loads(ln[len("@@RESULT@@"):])
+            return rc, res
+
+        rc, res = call_check("tok")
+        check("cf-check 多账号返回 need_account + accounts（不调 input()）",
+              rc == 1 and res.get("need_account") is True
+              and len(res.get("accounts") or []) == 2)
+        rc, res = call_check("tok", "b" * 32)
+        check("cf-check 选定账号后返回 account 与子域",
+              rc == 0 and res.get("account") == "b" * 32
+              and res.get("subdomain") == "demo")
+        check("cf_account_id 非交互终端不调用 input()（isatty 保护）",
+              "isatty()" in (CLIENT / "ecat_setup.py").read_text(encoding="utf-8")
+              and "allow_prompt" in (CLIENT / "ecat_setup.py").read_text(encoding="utf-8"))
+    finally:
+        setup.cf_verify_token, setup.cf_list_accounts, setup.cf_call = ov, ol, oc
+
     print("\n" + "=" * 56)
     print(f"RESULT: PASS={PASS}  FAIL={FAIL}")
     return 0 if FAIL == 0 else 1
