@@ -727,21 +727,28 @@ def guide_github_render() -> tuple[str, str]:
     print("    4. Note 填 EdgeCat，Expiration 选 90 days")
     print(f"    5. 勾选 {C.B}repo{C.E} 整个大类（会连带勾选子项）")
     print("    6. Generate token → 复制 ghp_ 开头的那串")
+    print("       （不要用 Fine-grained Token：它不能新建仓库，下一步会失败）")
     print()
     if confirm("打开 GitHub Token 创建页？", True):
         open_url("https://github.com/settings/tokens/new?scopes=repo&description=EdgeCat")
     import getpass
     while True:
         gh = getpass.getpass("  GitHub Token（ghp_ 开头，输入不回显）：").strip()
-        if gh.startswith("ghp_") or gh.startswith("github_pat_"):
+        if gh.startswith("ghp_"):
             break
-        warn("格式不对，应以 ghp_ 或 github_pat_ 开头。")
+        if gh.startswith("github_pat_"):
+            warn("这是 Fine-grained Token，不能新建仓库；请改用 Tokens (classic) 的 ghp_ 令牌。")
+            continue
+        warn("格式不对，应以 ghp_ 开头（classic Token）。")
 
     print()
     print(f"  {C.B}二、Render API Key（约 1 分钟）{C.E}")
     print("    1. 登录 https://dashboard.render.com/")
-    print("    2. 右上角头像 → Account Settings → 左侧 API Keys")
-    print("    3. Create API Key → 名称填 EdgeCat → 复制 rnd_ 开头的字符")
+    print("    2. 右上角头像 → Account Settings → 左侧 API Keys → Create API key")
+    print("    3. Name 填 EdgeCat；Workspace 选要部署落点的那个")
+    print(f"    4. 权限至少勾 {C.B}Services：Read & write{C.E}（建服务、写环境变量、触发部署），")
+    print(f"       {C.B}Workspaces：Read{C.E}（旧界面没有逐项权限时保留默认即可）")
+    print("    5. Generate API key → 复制 rnd_ 开头的字符（只显示一次，部署完可撤销）")
     print()
     info("提示：多数账号无需绑卡即可创建免费实例。")
     info("      只有提示 402 时，才说明该账号被要求验证付款方式（$0 扣款，仅验证）。")
@@ -1107,6 +1114,8 @@ def main() -> int:
     step(4, 9, "Render 落点（强烈建议）")
     info("落点的作用：替你在境外发起最终连接。ChatGPT / Claude / Gemini 这类")
     info("Cloudflare 托管的站点，Worker 无法自己连过去，必须经过落点。")
+    info("其它自建落点（Cloady / ClawCloud Run / Oracle ARM / VPS）可在图形安装向导")
+    info("第 5 步切换平台查看分步指引，或按 docs/07 部署后回来选「我已有落点地址」。")
     print()
     lmode = st.get("landing_mode") or ""
     if not lmode:

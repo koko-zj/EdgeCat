@@ -232,6 +232,28 @@ if _api_f.is_file():
     _setup_s = _setup_f.read_text(encoding="utf-8", errors="replace")
     chk("ecat_setup 提供无交互 cf_list_accounts 与 isatty 保护",
         "def cf_list_accounts" in _setup_s and "isatty()" in _setup_s)
+    chk("ecat_setup_api 提供 push-landing（只推落点仓库）",
+        "def act_push_landing_repo" in _api_s and '"push-landing"' in _api_s
+        and "--push-only" in _api_s and 'env["GITHUB_TOKEN"] = gh_token' in _api_s)
+    _gui_f = _api_f.with_name("ecat_gui.py")
+    if _gui_f.is_file():
+        _gui_s = _gui_f.read_text(encoding="utf-8", errors="replace")
+        chk("向导第 5 步含五个落点平台与 Render/GitHub 权限建议",
+            "LANDING_TABS" in _gui_s and "Render API Key · 权限建议" in _gui_s
+            and "Services（Read & write" in _gui_s and "Workspaces 保持 Read" in _gui_s
+            and "Fine-grained Token 不能新建仓库" in _gui_s)
+        chk("向导含多平台部署步骤、准备仓库与写入 Worker",
+            "LANDING_MANUAL_STEPS" in _gui_s
+            and "def _build_manual_landing_panel" in _gui_s
+            and "def _apply_manual_landing" in _gui_s
+            and "def _push_landing_repo" in _gui_s
+            and "写入 Worker" in _gui_s)
+
+chk("ecat_gui 落点平台切换与多平台指引进 PYZ",
+    bool(codes(gui, "_on_landing_platform"))
+    and bool(codes(gui, "_build_manual_landing_panel"))
+    and bool(codes(gui, "_apply_manual_landing"))
+    and bool(codes(gui, "_push_landing_repo")))
 
 print("\nRESULT:", "ALL PASS" if fail == 0 else f"{fail} 项未通过")
 sys.exit(0 if fail == 0 else 1)

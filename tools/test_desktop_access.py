@@ -444,6 +444,34 @@ def main() -> int:
     finally:
         setup.cf_verify_token, setup.cf_list_accounts, setup.cf_call = ov, ol, oc
 
+    # 安装向导第 5 步：五个自建落点平台指引 + Render / GitHub 令牌权限建议
+    check("向导第 5 步含五个落点平台分段（Render/Cloady/ClawCloud/Oracle ARM/VPS）",
+          "LANDING_TABS" in gui and "class Segmented" in ui
+          and all(k in gui for k in ('("render", "Render")', '("cloady", "Cloady")',
+                                     '("clawcloud", "ClawCloud")',
+                                     '("oracle", "Oracle ARM")',
+                                     '("vps", "VPS / 其它")')))
+    check("向导为各平台给出编号部署步骤与落点地址写入入口",
+          "def _build_manual_landing_panel" in gui and "def _apply_manual_landing" in gui
+          and all(k in gui for k in ("LANDING_MANUAL_STEPS", "def _wizard_step",
+                                     "写入 Worker", "复制令牌", "准备代码仓库")))
+    check("Render Key 权限建议写明 Workspace / Services 读写 / Workspaces 只读",
+          "Render API Key · 权限建议" in gui
+          and "Services（Read & write" in gui and "Workspaces 保持 Read" in gui
+          and "只在创建时显示一次" in gui)
+    check("GitHub Token 建议指明 classic + repo，不要 Fine-grained",
+          "Tokens (classic)" in gui and "Fine-grained Token 不能新建仓库" in gui
+          and "只勾 repo 大类" in gui)
+    api_s = (CLIENT / "ecat_setup_api.py").read_text(encoding="utf-8")
+    check("API 新增 push-landing（只推落点仓库，Token 走环境变量）",
+          '"push-landing"' in api_s and "def act_push_landing_repo" in api_s
+          and 'env["GITHUB_TOKEN"] = gh_token' in api_s
+          and '"--push-only"' in api_s)
+    check("向导支持准备代码仓库与多平台文案（Cloady/ClawCloud/Oracle/VPS）",
+          "def _push_landing_repo" in gui and "push-landing" in gui
+          and all(w in gui for w in ("cloady.io", "clawcloudrun.com",
+                                     "Ampere A1", "systemd")))
+
     print("\n" + "=" * 56)
     print(f"RESULT: PASS={PASS}  FAIL={FAIL}")
     return 0 if FAIL == 0 else 1

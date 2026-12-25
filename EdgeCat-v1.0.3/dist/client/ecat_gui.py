@@ -3978,6 +3978,123 @@ class DashboardPage(tk.Frame):
 
 # ============================ 安装向导 ============================
 
+# ============================ 安装向导：落点平台指引 ============================
+
+# 第 5 步的五个平台与 landing_providers.KINDS 同序；这里只补安装阶段的
+# 部署步骤与凭证权限建议。平台规则变化时与 docs/07、landing_providers.py 一起核对。
+LANDING_TABS = (
+    ("render", "Render"),
+    ("cloady", "Cloady"),
+    ("clawcloud", "ClawCloud"),
+    ("oracle", "Oracle ARM"),
+    ("vps", "VPS / 其它"),
+)
+
+LANDING_PLATFORM_META = {
+    "render": "Render 免费实例：0.1 CPU / 512 MB · 15 分钟无流量休眠，访问时自动唤醒（约 20–40 秒）。",
+    "cloady": "Cloady：0.5 vCPU / 1 GB · 每月 10 GB 流量、100 万请求、4 CPU 小时；"
+              "7 天无流量暂停（客户端运行时会自动保活），超限停到月底。",
+    "clawcloud": "ClawCloud Run：0.5 vCPU / 1 GB 约 $4/月，每月 $5 免费额度"
+                 "（GitHub 账号需注册满 180 天）；不休眠，额度用完暂停、次月或充值恢复。",
+    "oracle": "Oracle Cloud Always Free ARM：2 OCPU / 12 GB / 每月 10 TB 出站；"
+              "永不休眠，7 天负载过低可能被回收；需绑卡做 $1 预授权（不扣费）。",
+    "vps": "VPS / 其它：自备服务器（Python 3.10+）与域名；出口 IP 固定，"
+           "不休眠，保活每 5 分钟一次。",
+}
+
+# 平台控制台 / 控制台入口（仅列有明确官方地址的；没有留空，不猜地址）
+LANDING_PLATFORM_CONSOLE = {
+    "render": (RENDER_LINK, "打开 Render API Keys"),
+    "cloady": ("https://cloady.com", "打开 Cloady"),
+    "clawcloud": ("", ""),
+    "oracle": ("https://cloud.oracle.com", "打开 Oracle Cloud"),
+    "vps": ("", ""),
+}
+
+# Render 落点的两个凭证建议：把「权限怎么选」写在明面上，避免照旧教程用
+# 全权限 Key 或 Fine-grained Token（后者不能新建仓库）在部署时才失败。
+_RENDER_KEY_TIPS = (
+    ("Render API Key · 权限建议",
+     "Account Settings → API Keys → Create API key：Workspace 选要部署落点的那个；"
+     "权限至少勾 Services（Read & write，用于创建服务、写环境变量、触发部署），"
+     "Workspaces 保持 Read。Key 只在创建时显示一次，部署完成后可撤销。"
+     "只有提示 402 时才需先到 Billing 绑定付款方式（$0 验证，不扣费）。"),
+    ("GitHub Token · 权限建议",
+     "Settings → Developer settings → Tokens (classic)，只勾 repo 大类"
+     "（Fine-grained Token 不能新建仓库）。它只用于创建私有仓库、存放落点代码，"
+     "部署完成后可随时删除。"),
+)
+
+LANDING_MANUAL_STEPS: dict[str, tuple[str, ...]] = {
+    "cloady": (
+        "点下方「准备代码仓库」：向导用 GitHub Token 把 6 个落点文件推送到你的私有仓库"
+        "（已有同名仓库则复用并更新）。",
+        "打开 Cloady 并登录 → Deploy → 选择该仓库与 main 分支，构建方式选 Dockerfile。",
+        "规格选 0.5 vCPU / 1 GB；区域选日本、德国、美东或美西；页面要求填端口时填 8080。",
+        "环境变量新增 TUNNEL_TOKEN = 第 2 步的隧道令牌（点下方「复制令牌」）；健康检查路径填 /。",
+        "部署完成后，复制面板给出的 https://…cloady.io 域名，填到下方「落点地址」并点「写入 Worker」。",
+    ),
+    "clawcloud": (
+        "先确认 GitHub 账号注册已满 180 天（否则没有每月 $5 免费额度）。",
+        "点下方「准备代码仓库」：向导用 GitHub Token 把 6 个落点文件推送到你的私有仓库"
+        "（已有则复用更新）。",
+        "到 ClawCloud Run 控制台新建应用，选择该仓库并用 Dockerfile 构建；"
+        "规格选 0.5 vCPU / 1 GB。",
+        "端口填 8080；环境变量填 TUNNEL_TOKEN = 第 2 步的隧道令牌（点下方「复制令牌」）；"
+        "健康检查路径 /。",
+        "分配域名后（形如 https://…clawcloudrun.com），填到下方「落点地址」并点「写入 Worker」。",
+    ),
+    "oracle": (
+        "创建 Always Free 的 Ampere A1 实例（Ubuntu 22.04 或 24.04），记录公网 IPv4；"
+        "安全组只放行 443 和 SSH。",
+        "把安装包 dist\\自建落点 里的 tunnel_server.py、ws.py、aesgcm.py、"
+        "target_policy.py、requirements.txt 传到 /opt/ecat，并执行 "
+        "pip install -r requirements.txt。",
+        "用 systemd 常驻 tunnel_server.py（--listen 127.0.0.1 --port 8443 "
+        "--token 第 2 步的隧道令牌）；用 Caddy 或 nginx 监听 443 并终结 TLS，"
+        "把 /tunnel2 反代到 127.0.0.1:8443。",
+        "域名 A 记录指向实例公网 IP，先不要开 Cloudflare 代理（灰云直连）；"
+        "证书可用 Let's Encrypt。",
+        "把 https://你的域名 填到下方「落点地址」并点「写入 Worker」；"
+        "完整命令见 docs/07 第 4.4 节。",
+    ),
+    "vps": (
+        "准备一台带独立公网 IPv4 的服务器并安装 Python 3.10+；安全组放行 443 和 SSH，"
+        "域名 A 记录指向服务器公网 IP。",
+        "把安装包 dist\\自建落点 里的 tunnel_server.py、ws.py、aesgcm.py、"
+        "target_policy.py、requirements.txt 传到 /opt/ecat，并执行 "
+        "pip install -r requirements.txt。",
+        "用 systemd 常驻 tunnel_server.py（--listen 127.0.0.1 --port 8443 "
+        "--token 第 2 步的隧道令牌）；用 Caddy 或 nginx 监听 443 并终结 TLS，"
+        "把 /tunnel2 反代到 127.0.0.1:8443。",
+        "把 https://你的域名 填到下方「落点地址」并点「写入 Worker」；"
+        "完整命令见 docs/07 第 4.5 节。",
+    ),
+}
+
+LANDING_MANUAL_ADDR_HINT = {
+    "cloady": "填平台分配的域名即可，例如 https://xxx.cloady.io；路径会自动补成 wss://…/tunnel2。",
+    "clawcloud": "填平台分配的域名即可，例如 https://xxx.clawcloudrun.com；路径会自动补成 wss://…/tunnel2。",
+    "oracle": "填已解析到实例公网 IP 的域名，例如 https://landing.example.com；路径会自动补成 wss://…/tunnel2。",
+    "vps": "填已解析到服务器公网 IP 的域名，例如 https://landing.example.com；路径会自动补成 wss://…/tunnel2。",
+}
+
+
+def _wizard_step(parent: tk.Misc, num: int, text: str,
+                 bg: str = T.CARD) -> None:
+    """向导指引的编号条目：左列定宽序号，右列正文随卡片宽度折行。"""
+    row = tk.Frame(parent, bg=bg)
+    row.pack(fill="x", pady=(0, 6))
+    tk.Label(row, text=f"{num}.", bg=bg, fg=T.TEXT_3, font=ui(9),
+             width=2, anchor="nw").pack(side="left", anchor="n")
+    holder = tk.Frame(row, bg=bg)
+    holder.pack(side="left", fill="x", expand=True)
+    lb = tk.Label(holder, text=text, bg=bg, fg=T.TEXT, font=ui(9),
+                  anchor="w", justify="left", wraplength=U.sp(600))
+    lb.pack(fill="x")
+    autowrap(lb, holder, pad=2)
+
+
 STEPS = ["环境", "令牌", "Cloudflare", "Worker", "落点（可选）", "完成"]
 
 
@@ -4450,41 +4567,82 @@ class WizardPage(tk.Frame):
 
     def _step_landing(self) -> tk.Frame:
         f = tk.Frame(self.body, bg=T.BG)
-        card = Card(f, "Render 落点（可选）",
-                    "Worker 自连时出口是 Cloudflare 机房 IP，Google 账号、ChatGPT 登录"
-                    "这类按出口 IP 判定的站点会反复验证。默认动作是自建一个落点，"
-                    "也可以「用已有落点」；不建就点「跳过」，之后托管在 Cloudflare 上的"
-                    "站点改由公用反代出网。两个令牌只在部署时用一次，不写进配置。")
+        card = Card(f, "自建落点（可选）",
+                    "落点让 ChatGPT、Claude 等按出口 IP 判定的站点从独立出口访问。"
+                    "Render 可一键部署；Cloady / ClawCloud / Oracle / VPS 可切换查看部署步骤；"
+                    "已有落点直接填入，暂不自建就跳过，改走公用反代。")
         card.pack(fill="x")
         body = card.body
 
-        # 建议说明：这两串凭证在官网上"藏在第二层菜单里"，不写清楚会卡住一半的人；
-        # 但它本质是补充信息，所以用三级灰、不加标题装饰 —— 一眼能跳过，需要时不至于找不到。
-        tips = tk.Frame(body, bg=T.CARD)
-        tips.pack(fill="x", pady=(12, 0))
-        for text in (
-                "建议 · Render：Account Settings → API Keys → Create API Key，复制 rnd_ "
-                "开头的一串。多数账号直接可用；只有提示 402 时才需要先绑付款方式"
-                "（$0 验证，不扣费）。",
-                "建议 · GitHub：Settings → Developer settings → Tokens (classic)，勾选 repo "
-                "整个大类即可。它只用来建一个仓库存放落点代码，部署完随时可吊销。",
-        ):
-            lb = tk.Label(tips, text=text, bg=T.CARD, fg=T.TEXT_3, font=ui(9),
-                          anchor="w", justify="left")
-            lb.pack(fill="x", pady=(0, 4))
-            autowrap(lb, tips)
+        # 平台切换：五个平台与设置页「添加落点」的选项同源（landing_providers.KINDS），
+        # 每个平台只展示自己的部署步骤，避免把五套说明堆在同一屏里。
+        self.state.setdefault("landing_kind", "render")
+        self.landing_seg = Segmented(
+            body, LANDING_TABS, value=self.state.get("landing_kind", "render"),
+            command=self._on_landing_platform, width=600, height=34, bg=T.CARD)
+        self.landing_seg.pack(anchor="w")
 
-        # 落点不做成"可跳过"：Google 账号族、ChatGPT 登录这些站要按出口 IP 判定，
-        # 只用 Worker 自连会被当成机房流量（表现为反复验证、登录失败）。所以这一步
-        # 直接给要填的东西，不给一个"跳过"让人误以为可有可无。
-        self.state["landing_mode"] = "render"
+        # 已有落点弹窗的输入值（保留旧属性名：_ask_existing_landing 等复用）
         self.landing_url_var = tk.StringVar(value=self.state.get("landing_url", ""))
-        self.landing_box = tk.Frame(body, bg=T.CARD)
-        self.landing_box.pack(fill="x", pady=(6, 0))
+        self._landing_panels: dict[str, tk.Frame] = {}
+        self._landing_addr_vars: dict[str, tk.StringVar] = {}
+        self._landing_gh_vars: dict[str, tk.StringVar] = {}
+        self._landing_repo_vars: dict[str, tk.StringVar] = {}
+        for kind, _label in LANDING_TABS:
+            panel = tk.Frame(body, bg=T.CARD)
+            self._landing_panels[kind] = panel
+            if kind == "render":
+                self._build_render_panel(panel)
+            else:
+                self._build_manual_landing_panel(panel, kind)
 
-        tk.Label(self.landing_box, text="Render API Key", bg=T.CARD, fg=T.TEXT_3,
-                 font=ui(9), anchor="w").pack(fill="x", pady=(16, 5))
-        r1 = tk.Frame(self.landing_box, bg=T.CARD)
+        # 已有落点 / 跳过：对五个平台都适用，固定在平台面板下方一行。
+        self._landing_util = tk.Frame(body, bg=T.CARD)
+        self._landing_util.pack(fill="x", pady=(12, 0))
+        tk.Label(self._landing_util, text="已有落点或暂不自建：", bg=T.CARD,
+                 fg=T.TEXT_3, font=ui(9)).pack(side="left")
+        Button(self._landing_util, "使用已有落点", self._ask_existing_landing,
+               kind="ghost", height=30, width=104,
+               font_spec=ui(9)).pack(side="left", padx=(4, 0))
+        Button(self._landing_util, "跳过（用公用反代）", self._skip_landing,
+               kind="ghost", height=30, width=150,
+               font_spec=ui(9)).pack(side="left", padx=(2, 0))
+
+        self.landing_text = LogView(body, rows=3, bg=T.CARD)
+        self.landing_text.pack(fill="x", pady=(12, 0))
+
+        foot = tk.Label(
+            body,
+            text="部署通常需要 3–10 分钟，期间可以切到别的页面；「跳过」不用注册、"
+                 "不用填任何东西，但 AI 站点只能走第三方公用反代，能否打开没有保证；"
+                 "出口策略装完可在「设置 → 落点设置」调整。",
+            bg=T.CARD, fg=T.TEXT_3, font=ui(8), anchor="w", justify="left")
+        foot.pack(fill="x", pady=(10, 0))
+        autowrap(foot, body, pad=2)
+
+        self._on_landing_platform()
+        return f
+
+    def _build_render_panel(self, panel: tk.Frame) -> None:
+        """Render：凭证权限建议 + 自动部署表单。"""
+        # 两块灰底建议：标题加粗、正文二级灰，比原来的整段三级灰更易读，
+        # 又与下面的输入框分隔开。
+        tips_box = tk.Frame(panel, bg=T.FILL)
+        tips_box.pack(fill="x", pady=(12, 0))
+        inner = tk.Frame(tips_box, bg=T.FILL)
+        inner.pack(fill="x", padx=12, pady=10)
+        for i, (title, desc) in enumerate(_RENDER_KEY_TIPS):
+            tk.Label(inner, text=title, bg=T.FILL, fg=T.TEXT,
+                     font=ui(9, "bold"), anchor="w").pack(
+                         fill="x", pady=(8 if i else 0, 2))
+            lb = tk.Label(inner, text=desc, bg=T.FILL, fg=T.TEXT_2, font=ui(9),
+                          anchor="w", justify="left", wraplength=U.sp(580))
+            lb.pack(fill="x")
+            autowrap(lb, inner, pad=2)
+
+        tk.Label(panel, text="Render API Key", bg=T.CARD, fg=T.TEXT_2,
+                 font=ui(9), anchor="w").pack(fill="x", pady=(14, 5))
+        r1 = tk.Frame(panel, bg=T.CARD)
         r1.pack(fill="x")
         self.render_var = tk.StringVar()
         Field(r1, self.render_var, show="•", height=36, width=420,
@@ -4492,10 +4650,9 @@ class WizardPage(tk.Frame):
         Button(r1, "获取", lambda: webbrowser.open(RENDER_LINK), kind="secondary",
                height=36, width=72).pack(side="left", padx=(10, 0))
 
-        tk.Label(self.landing_box, text="GitHub Token（用于创建代码仓库）",
-                 bg=T.CARD, fg=T.TEXT_3, font=ui(9), anchor="w"
-                 ).pack(fill="x", pady=(14, 5))
-        r2 = tk.Frame(self.landing_box, bg=T.CARD)
+        tk.Label(panel, text="GitHub Token（用于创建私有代码仓库）", bg=T.CARD,
+                 fg=T.TEXT_2, font=ui(9), anchor="w").pack(fill="x", pady=(12, 5))
+        r2 = tk.Frame(panel, bg=T.CARD)
         r2.pack(fill="x")
         self.gh_var = tk.StringVar()
         Field(r2, self.gh_var, show="•", height=36, width=420,
@@ -4503,36 +4660,181 @@ class WizardPage(tk.Frame):
         Button(r2, "获取", lambda: webbrowser.open(GITHUB_LINK), kind="secondary",
                height=36, width=72).pack(side="left", padx=(10, 0))
 
-        r3 = form_row(self.landing_box, "服务名")
-        r3.pack_configure(pady=(14, 0))
+        r3 = tk.Frame(panel, bg=T.CARD)
+        r3.pack(fill="x", pady=(12, 0))
+        tk.Label(r3, text="服务名", bg=T.CARD, fg=T.TEXT_2, font=ui(9),
+                 anchor="w").pack(side="left", padx=(0, 14))
         self.landing_name = tk.StringVar(
             value=self.state.get("landing_name", "edgecat-landing"))
-        cell3 = tk.Frame(r3, bg=T.CARD)
-        cell3.grid(row=0, column=1, sticky="w")
-        Field(cell3, self.landing_name, height=36, width=220, font_spec=mono(10),
+        Field(r3, self.landing_name, height=36, width=220, font_spec=mono(10),
               bg=T.CARD).pack(side="left")
-        Button(cell3, "开始部署", self._deploy_landing, kind="primary",
+        Button(r3, "开始部署", self._deploy_landing, kind="primary",
                height=36, width=110).pack(side="left", padx=(12, 0))
-        # 已有落点走"按钮 + 输入框弹窗"，不占页面纵向空间 —— 第 5 步本来就顶到
-        # 窗口下沿了，再塞一行输入框就会把内容挤到看不见的地方。
-        Button(cell3, "用已有落点", self._ask_existing_landing, kind="ghost",
-               height=36, width=118).pack(side="left", padx=(10, 0))
-        # v8：不再并列「公用中转」。「不建落点」这条路上，公用反代就是唯一的
-        # 兜底腿 —— 摆两个按钮只会让人先读两段说明才分得清（实测最容易点错的就是
-        # 这里）。按钮文字直接把结果写在脸上：跳过 = 用公用反代。
-        Button(cell3, "跳过（用公用反代）", self._skip_landing, kind="ghost",
-               height=36, width=150).pack(side="left", padx=(10, 0))
 
-        self.landing_text = LogView(self.landing_box, rows=4, bg=T.CARD)
-        self.landing_text.pack(fill="x", pady=(14, 0))
-        hint(self.landing_box, "部署需要 3–10 分钟（Render 要装依赖并构建），"
-                               "中途可以切到别的页面，任务不会中断。"
-                               "「跳过」不用注册、不用填任何东西，但 AI 站点只能"
-                               "走第三方公用反代，能否打开没有保证；"
-                               "要稳定访问 ChatGPT / Claude，请选「自动部署」。"
-                               "出口策略（全走落点 / 全走反代 / 自动分配）装完可在"
-                               "「设置 → 落点设置」里改，不必重跑向导。")
-        return f
+    def _build_manual_landing_panel(self, panel: tk.Frame, kind: str) -> None:
+        """其它落点平台：平台规则 + 编号步骤 + 仓库/地址填写。"""
+        meta = tk.Label(panel, text=LANDING_PLATFORM_META[kind], bg=T.CARD,
+                        fg=T.TEXT_2, font=ui(9), anchor="w", justify="left",
+                        wraplength=U.sp(600))
+        meta.pack(fill="x", pady=(12, 0))
+        autowrap(meta, panel, pad=2)
+
+        steps = tk.Frame(panel, bg=T.CARD)
+        steps.pack(fill="x", pady=(10, 0))
+        for i, text in enumerate(LANDING_MANUAL_STEPS[kind], 1):
+            _wizard_step(steps, i, text)
+
+        url, label = LANDING_PLATFORM_CONSOLE.get(kind, ("", ""))
+        if url:
+            Button(panel, label, lambda _u=url: webbrowser.open(_u), kind="ghost",
+                   height=30, width=150,
+                   font_spec=ui(9)).pack(anchor="w", pady=(2, 0))
+
+        if kind in ("cloady", "clawcloud"):
+            # 容器平台：向导代用户把 6 个落点文件推到 GitHub 私有仓库，
+            # 用户只需到平台选仓库构建。
+            tk.Label(panel, text="GitHub Token（用于创建私有落点仓库）", bg=T.CARD,
+                     fg=T.TEXT_2, font=ui(9), anchor="w").pack(
+                         fill="x", pady=(12, 5))
+            gh_row = tk.Frame(panel, bg=T.CARD)
+            gh_row.pack(fill="x")
+            gh_var = tk.StringVar()
+            self._landing_gh_vars[kind] = gh_var
+            Field(gh_row, gh_var, show="•", height=36, width=420,
+                  font_spec=mono(10), bg=T.CARD).pack(
+                      side="left", fill="x", expand=True)
+            Button(gh_row, "获取", lambda: webbrowser.open(GITHUB_LINK),
+                   kind="secondary", height=36, width=72).pack(
+                       side="left", padx=(10, 0))
+            gh_tip = tk.Label(
+                panel,
+                text="用 Tokens (classic)，只勾 repo 大类（Fine-grained Token 不能新建仓库）；"
+                     "仓库默认私有，准备完可随时撤销令牌。",
+                bg=T.CARD, fg=T.TEXT_3, font=ui(8), anchor="w", justify="left",
+                wraplength=U.sp(600))
+            gh_tip.pack(fill="x", pady=(5, 0))
+            autowrap(gh_tip, panel, pad=2)
+
+            repo_row = tk.Frame(panel, bg=T.CARD)
+            repo_row.pack(fill="x", pady=(10, 0))
+            tk.Label(repo_row, text="仓库名", bg=T.CARD, fg=T.TEXT_2,
+                     font=ui(9), anchor="w").pack(side="left", padx=(0, 14))
+            repo_var = tk.StringVar(value="edgecat-landing")
+            self._landing_repo_vars[kind] = repo_var
+            Field(repo_row, repo_var, height=36, width=200, font_spec=mono(10),
+                  bg=T.CARD).pack(side="left")
+            Button(repo_row, "准备代码仓库",
+                   lambda _k=kind: self._push_landing_repo(_k),
+                   kind="secondary", height=36, width=120).pack(
+                       side="left", padx=(12, 0))
+
+        # 隧道令牌提示：平台环境变量必须与第 2 步、Worker 完全一致
+        tok_row = tk.Frame(panel, bg=T.CARD)
+        tok_row.pack(fill="x", pady=(12, 0))
+        tk.Label(tok_row, text="平台环境变量 TUNNEL_TOKEN = 第 2 步的隧道令牌",
+                 bg=T.CARD, fg=T.TEXT_2, font=ui(9)).pack(side="left")
+        Button(tok_row, "复制令牌", self._copy_tunnel_token, kind="ghost",
+               height=28, width=84, font_spec=ui(9)).pack(
+                   side="left", padx=(8, 0))
+
+        # 落点地址 → 写入 Worker（重传脚本，让 LANDING_URL 生效）
+        tk.Label(panel, text="落点地址", bg=T.CARD, fg=T.TEXT_2, font=ui(9),
+                 anchor="w").pack(fill="x", pady=(10, 5))
+        addr_row = tk.Frame(panel, bg=T.CARD)
+        addr_row.pack(fill="x")
+        addr_var = tk.StringVar()
+        self._landing_addr_vars[kind] = addr_var
+        Field(addr_row, addr_var, height=36, width=420, font_spec=mono(9),
+              bg=T.CARD).pack(side="left", fill="x", expand=True)
+        Button(addr_row, "写入 Worker",
+               lambda _k=kind: self._apply_manual_landing(_k),
+               kind="primary", height=36, width=112).pack(
+                   side="left", padx=(10, 0))
+        addr_tip = tk.Label(panel, text=LANDING_MANUAL_ADDR_HINT[kind],
+                            bg=T.CARD, fg=T.TEXT_3, font=ui(8), anchor="w",
+                            justify="left", wraplength=U.sp(600))
+        addr_tip.pack(fill="x", pady=(5, 0))
+        autowrap(addr_tip, panel, pad=2)
+
+    def _on_landing_platform(self) -> None:
+        """切换平台面板：只显示当前选中的那一块，其余 pack_forget。"""
+        kind = self.landing_seg.get()
+        if kind not in self._landing_panels:
+            kind = "render"
+        self.state["landing_kind"] = kind
+        for k, panel in self._landing_panels.items():
+            if k == kind:
+                panel.pack(fill="x", pady=(12, 0), before=self._landing_util)
+            else:
+                panel.pack_forget()
+
+    def _copy_tunnel_token(self) -> None:
+        tok = self.token_var.get().strip()
+        if not tok:
+            messagebox.showinfo(APP_NAME, "隧道令牌为空，请回到「令牌」步骤生成。")
+            return
+        self.clipboard_clear()
+        self.clipboard_append(tok)
+        self.landing_text.append("已复制隧道令牌到剪贴板：填到平台环境变量 TUNNEL_TOKEN。")
+
+    def _push_landing_repo(self, kind: str) -> None:
+        """把落点文件推到 GitHub 私有仓库（供 Cloady / ClawCloud 等平台构建）。"""
+        gh = self._landing_gh_vars[kind].get().strip()
+        if not gh:
+            messagebox.showinfo(APP_NAME,
+                                "请先填写 GitHub Token（classic，勾选 repo 大类）。")
+            return
+        repo = self._landing_repo_vars[kind].get().strip() or "edgecat-landing"
+        self.landing_text.clear()
+        self.landing_text.append("正在准备 GitHub 私有仓库（推送落点文件，约 10–40 秒）…")
+
+        def line(s: str) -> None:
+            if s.startswith("@@RESULT@@"):
+                try:
+                    d = json.loads(s[len("@@RESULT@@"):])
+                except json.JSONDecodeError:
+                    return
+                if d.get("ok"):
+                    url = d.get("repo_url", "")
+                    self.state["landing_repo_url"] = url
+                    self.landing_text.append(f"仓库已就绪：{url}")
+                    self.landing_text.append(
+                        "接着到平台选择该仓库部署；环境变量 TUNNEL_TOKEN 填第 2 步的隧道令牌。")
+                else:
+                    self.landing_text.append(f"失败：{d.get('error')}")
+            elif s.strip():
+                self.landing_text.append("    " + s.strip())
+
+        self.app.api("push-landing", ["--gh-token", gh, "--repo", repo], on_line=line)
+
+    def _apply_manual_landing(self, kind: str) -> None:
+        """把手动部署平台的落点地址写入 Worker，并记进向导状态。"""
+        raw = self._landing_addr_vars[kind].get().strip()
+        if not raw:
+            example = ("https://xxx.cloady.io" if kind == "cloady" else
+                       "https://xxx.clawcloudrun.com" if kind == "clawcloud" else
+                       "https://landing.example.com")
+            messagebox.showinfo(APP_NAME, f"请先填写平台分配的落点地址，例如 {example}。")
+            return
+        if " " in raw or any(ord(c) < 32 for c in raw):
+            messagebox.showinfo(APP_NAME, "落点地址里不能有空格或换行。")
+            return
+        url = _norm_landing(raw)
+        host = url[len("wss://"):].split("/")[0] if url.startswith("wss://") else ""
+        if not host or ("." not in host and host != "localhost"):
+            messagebox.showinfo(
+                APP_NAME, "落点地址格式不对，请填写平台分配的域名，例如 https://xxx.cloady.io。")
+            return
+        self._landing_addr_vars[kind].set(url)
+        self.landing_url_var.set(url)
+        self.state["landing_url"] = url
+        self.state["landing_kind"] = kind
+        self.state["landing_mode"] = "manual"
+        self.state.pop("proxy_ip", None)       # 从「跳过」切回来时清掉反代标记
+        name = dict(LANDING_TABS).get(kind, kind)
+        self.landing_text.clear()
+        self.landing_text.append(f"落点地址：{url}（平台：{name}）")
+        self._apply_landing(url)
 
     def _skip_landing(self) -> None:
         """不建落点：Worker 侧只保留公用反代这条兜底腿。
@@ -4548,7 +4850,7 @@ class WizardPage(tk.Frame):
         """
         if not messagebox.askyesno(
                 "不建自建落点",
-                "跳过 = 不建 Render 落点。\n\n"
+                "跳过 = 不建自建落点（Render / Cloady / ClawCloud / Oracle / VPS 都不部署）。\n\n"
                 "普通站点（Google、YouTube、GitHub）由 Worker 直接出网；\n"
                 "托管在 Cloudflare 上的站点（ChatGPT、Claude、Discord）改由"
                 "公用反代出网，出口优先选美国节点（香港节点会被 OpenAI 判成 VPN）。\n\n"
@@ -4577,10 +4879,10 @@ class WizardPage(tk.Frame):
         self._apply_landing("")
 
     def _ask_existing_landing(self) -> None:
-        cur = self.state.get("landing_url", "") or "wss://"
+        cur = self.state.get("landing_url", "") or ""
         raw = simpledialog.askstring(
             "使用已有落点",
-            "粘贴落点地址（形如 wss://xxx.onrender.com/tunnel2）：",
+            "粘贴落点地址（例如 https://xxx.onrender.com 或 https://你的域名）：",
             initialvalue=cur, parent=self)
         if not raw:
             return
@@ -4591,12 +4893,13 @@ class WizardPage(tk.Frame):
         raw = self.landing_url_var.get().strip()
         if not raw:
             messagebox.showinfo(APP_NAME,
-                                "请填写落点地址，例如 wss://xxx.onrender.com/tunnel2")
+                                "请填写落点地址，例如 https://xxx.onrender.com/tunnel2")
             return
         url = _norm_landing(raw)
         self.landing_url_var.set(url)
         self.state["landing_url"] = url
         self.state["landing_mode"] = "existing"
+        self.state.pop("proxy_ip", None)       # 从「跳过」切回来时清掉反代标记
         self.landing_text.clear()
         self.landing_text.append(f"使用已有落点：{url}")
         self._apply_landing(url)
@@ -4668,9 +4971,14 @@ class WizardPage(tk.Frame):
                 except json.JSONDecodeError:
                     return
                 if d.get("ok"):
-                    url = d.get("landing_url", "")
+                    # 统一成 wss://host/tunnel2：Worker、客户端配置与预热都认这一种格式
+                    url = _norm_landing(d.get("landing_url", "")) if d.get("landing_url") else ""
                     self.state["landing_url"] = url
                     self.state["landing_mode"] = "render"
+                    self.state["landing_kind"] = "render"
+                    self.state.pop("proxy_ip", None)
+                    if url:
+                        self.landing_url_var.set(url)
                     self.landing_text.append(f"落点就绪：{url}")
                     if url:
                         self._apply_landing(url)
@@ -4683,7 +4991,7 @@ class WizardPage(tk.Frame):
                             "402 = 这个 Render 账号被要求先验证付款方式（免费实例也一样）。"
                             "三条路：① 换一个能建免费服务的 Render 账号的 API Key；"
                             "② 到 Render → Billing 添加付款方式（$0 验证，不扣费）；"
-                            "③ 下面填已有落点地址，跳过 Render。")
+                            "③ 点下方「使用已有落点」，填已有落点地址跳过 Render。")
             else:
                 if "402" in s or "Payment information" in s:
                     self._landing_402 = True
@@ -6869,6 +7177,8 @@ class AboutPage(tk.Frame):
                 "单应用启动脚本会出现在总览「快捷访问」，自动使用原程序图标，可右键更换。",
             ]),
             ("其它", [
+                "安装向导第 5 步支持 Render / Cloady / ClawCloud / Oracle ARM / VPS"
+                "五种自建落点的部署指引，并写明 Render 与 GitHub 令牌的权限建议。",
                 "文档重新编排为 01～11 号；软件版本为 v1.0.3，按 GitHub 发布节点升版。",
             ]),
         ]

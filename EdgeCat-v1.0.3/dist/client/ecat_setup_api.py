@@ -18,6 +18,7 @@
     cf-subdomain  --token T --account A [--name N]   查询/创建 workers.dev 子域
     cf-deploy     --token T --account A --script S --tunnel-token K [--landing U]
     render        --render-key K --gh-token G --tunnel-token K [--name N]
+    push-landing  --gh-token G [--repo R]              只准备落点 GitHub 私有仓库（Cloady / ClawCloud 等）
     write-config  --upstream U --token K [--landing L] [--no-landing] [--proxy-ip] [--port P]
     warmup        --url U                            预热落点（抗休眠唤醒）
     verify        [--port P]                         端到端实测
@@ -42,6 +43,7 @@ import os
 import re
 import socket
 import ssl
+import subprocess
 import sys
 import time
 import urllib.error
@@ -282,6 +284,53 @@ def act_render(render_key: str, gh_token: str, tunnel_token: str, name: str) -> 
     if ok and url:
         return emit(True, landing_url=url.rstrip("/"), name=svc)
     return emit(False, error="落点部署未拿到地址，可稍后重试或手动部署", landing_url=url or "", name=svc)
+
+
+def act_push_landing_repo(gh_token: str, repo: str) -> int:
+    """只建/更新落点 GitHub 私有仓库（等价 deploy_landing_render.py --push-only）。
+
+    Cloady / ClawCloud Run 等容器平台都从这个仓库构建镜像；向导里点「准备代码仓库」
+    即可，用户不必自己敲命令。GitHub Token 走子进程环境变量，不出现在命令行。
+    """
+    if not gh_token:
+        return emit(False, error="缺少 GitHub Token")
+    script = S.LANDING_DIR / "deploy_landing_render.py"
+    if not script.is_file():
+        return emit(False, error=f"安装包缺少落点部署脚本：{script}")
+    repo = _slug(repo, "edgecat-landing", 48)
+    print(f"  仓库名 {repo}（不存在则新建私有仓库，已存在则更新落点文件）", flush=True)
+
+    env = os.environ.copy()
+    env["GITHUB_TOKEN"] = gh_token
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONUTF8"] = "1"
+
+    repo_url = ""
+    ok = False
+    try:
+        proc = subprocess.Popen(
+            [sys.executable, "-u", str(script), "--push-only", "--repo", repo],
+            cwd=str(S.LANDING_DIR), stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
+            encoding="utf-8", errors="replace", bufsize=1, env=env)
+        assert proc.stdout is not None
+        for raw in proc.stdout:
+            line = raw.rstrip()
+            if not line:
+                continue
+            print("  " + line, flush=True)
+            m = re.search(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", line)
+            if m:
+                repo_url = m.group(0)
+        rc = proc.wait()
+        ok = rc == 0 and bool(repo_url)
+    except Exception as exc:  # noqa: BLE001
+        return emit(False, error=f"调用准备脚本失败：{exc}")
+
+    if ok:
+        print(f"  仓库已就绪：{repo_url}", flush=True)
+        return emit(True, repo_url=repo_url, repo=repo)
+    return emit(False, error="准备仓库失败，详见上方输出", repo=repo, repo_url=repo_url)
 
 
 # ============================ 动作：写配置 ============================
@@ -599,6 +648,10 @@ def main() -> int:
     p.add_argument("--tunnel-token", default=None, help="可经 ECAT_API_SECRETS 传入")
     p.add_argument("--name", default="edgecat-landing")
 
+    p = sub.add_parser("push-landing")
+    p.add_argument("--gh-token", default=None, help="可经 ECAT_API_SECRETS 传入")
+    p.add_argument("--repo", default="edgecat-landing")
+
     p = sub.add_parser("write-config")
     p.add_argument("--upstream", required=True)
     p.add_argument("--token", default=None, help="可经 ECAT_API_SECRETS 传入")
@@ -654,6 +707,8 @@ def main() -> int:
         return act_render(_need(a.render_key, "--render-key"),
                           _need(a.gh_token, "--gh-token"),
                           _need(a.tunnel_token, "--tunnel-token"), a.name)
+    if a.action == "push-landing":
+        return act_push_landing_repo(_need(a.gh_token, "--gh-token"), a.repo)
     if a.action == "write-config":
         return act_write_config(a.upstream.strip(), _need(a.token, "--token"),
                                 a.landing.strip(), a.port, a.no_landing, a.proxy_ip,
