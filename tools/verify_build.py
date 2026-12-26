@@ -255,5 +255,13 @@ chk("ecat_gui 落点平台切换与多平台指引进 PYZ",
     and bool(codes(gui, "_apply_manual_landing"))
     and bool(codes(gui, "_push_landing_repo")))
 
+# 16) 第 6 步「完成」按钮反馈：完成后必须重置 _finishing，再点给可见反馈
+chk("ecat_gui 第 6 步完成态反馈逻辑进 PYZ",
+    any("_finishing" in c.co_names and "_done" in c.co_names
+        for c in codes(gui, "_after_finish"))
+    and any("set_status" in c.co_names for c in codes(gui, "_after_finish"))
+    and any("_done" in c.co_names and "show" in c.co_names
+            for c in codes(gui, "next")))
+
 print("\nRESULT:", "ALL PASS" if fail == 0 else f"{fail} 项未通过")
 sys.exit(0 if fail == 0 else 1)

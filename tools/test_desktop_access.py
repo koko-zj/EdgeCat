@@ -472,6 +472,17 @@ def main() -> int:
           and all(w in gui for w in ("cloady.io", "clawcloudrun.com",
                                      "Ampere A1", "systemd")))
 
+    # 第 6 步「完成」按钮反馈：区分"正在收尾"与"已完成"，避免静默无反应
+    check("向导第 6 步完成态区分 _finishing / _done 并给出明确反馈",
+          "self._finishing = False" in gui and "self._done = False" in gui
+          and "安装收尾正在进行中" in gui and "完成并进入总览" in gui
+          and "self.btn_next.set_enabled(False)" in gui
+          and "self.finish_text.append(\"✔ 安装完成" in gui)
+    check("_after_finish 重置 _finishing 并更新状态栏与总览",
+          "self._finishing = False\n        self._done = True" in gui
+          and "self.app.nav.set_status(\"安装完成" in gui
+          and "self.app.pages[\"dash\"].refresh()" in gui)
+
     print("\n" + "=" * 56)
     print(f"RESULT: PASS={PASS}  FAIL={FAIL}")
     return 0 if FAIL == 0 else 1

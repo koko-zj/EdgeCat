@@ -4107,6 +4107,10 @@ class WizardPage(tk.Frame):
         self.state: dict = {"port": 18888, "script_name": "edgecat",
                             "landing_name": "edgecat-landing", "autostart": True}
         self._step_busy = False
+        # 第 6 步收尾状态：_finishing 表示 4 步链正在跑，_done 表示已跑完。
+        # 两者分开，避免"完成后再点完成"既不重跑、又不给任何反馈。
+        self._finishing = False
+        self._done = False
 
         head = tk.Frame(self, bg=T.BG)
         head.pack(fill="x")
@@ -4196,7 +4200,9 @@ class WizardPage(tk.Frame):
 
         self.step_label.configure(text=f"第 {self.step + 1} 步 / 共 {len(STEPS)} 步")
         self.btn_back.set_enabled(self.step > 0)
-        self.btn_next.set_text("完成" if self.step == len(STEPS) - 1 else "下一步")
+        self.btn_next.set_text(
+            ("完成并进入总览" if self._done else "完成")
+            if self.step == len(STEPS) - 1 else "下一步")
 
         start = self._prog
         target = float(self.step)
@@ -4230,6 +4236,16 @@ class WizardPage(tk.Frame):
             else:
                 self.state["worker_url"] = worker
         if self.step == len(self.frames) - 1:
+            # 右下「完成」按钮的语义是结束向导，不是重跑安装：
+            # 跑完前点它要给明确反馈，跑完后点它直接回总览（有可见的页面切换）。
+            if self._finishing:
+                messagebox.showinfo(
+                    APP_NAME, "安装收尾正在进行中，请等待下方日志出现「安装完成」提示。")
+                self.finish_text.append("安装收尾仍在进行中，请稍候…")
+                return
+            if self._done:
+                self.app.show("dash")
+                return
             self._finish()
             return
         self._goto(self.step + 1)
@@ -5065,11 +5081,16 @@ class WizardPage(tk.Frame):
             messagebox.showerror(APP_NAME, "端口必须是数字。")
             return
 
-        if getattr(self, "_finishing", False):
+        if self._finishing:
+            messagebox.showinfo(
+                APP_NAME, "安装收尾正在进行中，请等待下方日志出现「安装完成」提示。")
+            self.finish_text.append("安装收尾仍在进行中，请稍候…")
             return
         self._finishing = True
+        self._done = False
         self.state["port"] = port
         self.btn_finish.set_enabled(False)
+        self.btn_next.set_enabled(False)   # 4 步链期间同时锁住右下「完成」，避免连点无反馈
         self.finish_text.clear()
         self.finish_text.append("1/4 写入配置…")
 
@@ -5108,6 +5129,7 @@ class WizardPage(tk.Frame):
                 else:
                     self.finish_text.append(f"    失败：{d.get('error')}")
                     self.btn_finish.set_enabled(True)
+                    self.btn_next.set_enabled(True)
                     self._finishing = False
             else:
                 self.finish_text.append(s)
@@ -5215,7 +5237,15 @@ class WizardPage(tk.Frame):
         self.app.api("verify", ["--port", str(port)], on_line=line)
 
     def _after_finish(self) -> None:
+        # 关键：必须把 _finishing 归位。此前只恢复了按钮，_finishing 仍为 True，
+        # 于是完成后再点右下「完成」会直接 return，界面毫无反馈。
+        self._finishing = False
+        self._done = True
         self.btn_finish.set_enabled(True)
+        self.btn_next.set_enabled(True)
+        self.btn_next.set_text("完成并进入总览")
+        self.finish_text.append("✔ 安装完成：可关闭本窗口，或点右下角「完成并进入总览」查看总览。")
+        self.app.nav.set_status("安装完成 · 可开始使用", T.TONE_OK)
         if self.auto_var.get():
             self.app.control(["autostart", "on"], on_done=lambda _r: None)
         self.app.pages["dash"].refresh()
