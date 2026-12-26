@@ -36,7 +36,7 @@ def mod(name):
 
 
 def all_names(code, out=None):
-    """递归收集整棵树里出现过的所有名字与字符串常量（含嵌套函数）。"""
+    """递归收集整棵树里出现过的所有名字与字符串常量（含嵌套函数与常量元组）。"""
     out = out if out is not None else set()
     out |= set(code.co_names)
     for c in code.co_consts:
@@ -44,6 +44,15 @@ def all_names(code, out=None):
             out.add(c)
         elif isinstance(c, types.CodeType):
             all_names(c, out)
+        elif isinstance(c, (tuple, frozenset)):
+            # LANDING_MANUAL_STEPS 这类字符串元组会被编译成单个 tuple 常量
+            for item in c:
+                if isinstance(item, str):
+                    out.add(item)
+                elif isinstance(item, (tuple, frozenset)):
+                    for sub in item:
+                        if isinstance(sub, str):
+                            out.add(sub)
     return out
 
 
@@ -262,6 +271,12 @@ chk("ecat_gui 第 6 步完成态反馈逻辑进 PYZ",
     and any("set_status" in c.co_names for c in codes(gui, "_after_finish"))
     and any("_done" in c.co_names and "show" in c.co_names
             for c in codes(gui, "next")))
+
+# 17) Cloady 端口与免费区域纠偏必须真的进了 exe 内嵌 PYZ
+_gui_text = "\n".join(all_names(gui))
+chk("Cloady 指引含 PORT=3000 与免费额度区域",
+    "PORT=3000" in _gui_text and "EU1" in _gui_text
+    and "USE1" in _gui_text and "USW1" in _gui_text)
 
 print("\nRESULT:", "ALL PASS" if fail == 0 else f"{fail} 项未通过")
 sys.exit(0 if fail == 0 else 1)

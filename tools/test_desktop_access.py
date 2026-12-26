@@ -483,6 +483,11 @@ def main() -> int:
           and "self.app.nav.set_status(\"安装完成" in gui
           and "self.app.pages[\"dash\"].refresh()" in gui)
 
+    # Cloady 部署指引纠偏：固定端口 3000 + 免费额度区域，避免按 8080 填导致 502
+    check("Cloady 指引含 PORT=3000 与 EU1/USE1/USW1 免费区域",
+          "PORT=3000" in gui and "EU1" in gui and "USE1" in gui and "USW1" in gui
+          and "漏设会 502" in gui)
+
     print("\n" + "=" * 56)
     print(f"RESULT: PASS={PASS}  FAIL={FAIL}")
     return 0 if FAIL == 0 else 1
